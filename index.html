@@ -1034,7 +1034,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.24</div>
+        <div class="build-tag">BUILD v2026.11.21.25</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1074,7 +1074,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.24</div>
+        <div class="build-tag">BUILD v2026.11.21.25</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1093,7 +1093,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.24</div>
+        <div class="build-tag">BUILD v2026.11.21.25</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1111,7 +1111,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.24</div>
+          <div class="build-tag">BUILD v2026.11.21.25</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -2819,7 +2819,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.24
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.25
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -3250,7 +3250,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.24)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.25)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3363,7 +3363,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.24): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.25): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
@@ -3521,12 +3521,6 @@
       let flagPennantMesh = null;
       let holeCupPos = new THREE.Vector3();
       const animatedFans = [];
-      const grassWindUniforms = {
-        uTime: { value: 0 },
-        uWindDir: { value: new THREE.Vector2(1, 0) },
-        uWindAmp: { value: 0.05 },
-      };
-
       let _turfTexCache = null;
       function getTurfTextures() {
         if (_turfTexCache) return _turfTexCache;
@@ -4106,31 +4100,6 @@
             side: THREE.DoubleSide,
             vertexColors: true,
           });
-          tuftMat.customProgramCacheKey = () => 'tga-rough-tuft-wind-v1';
-          tuftMat.onBeforeCompile = (shader) => {
-            shader.uniforms.uTime = grassWindUniforms.uTime;
-            shader.uniforms.uWindDir = grassWindUniforms.uWindDir;
-            shader.uniforms.uWindAmp = grassWindUniforms.uWindAmp;
-            shader.vertexShader = shader.vertexShader
-              .replace(
-                '#include <common>',
-                `#include <common>
-                uniform float uTime;
-                uniform vec2 uWindDir;
-                uniform float uWindAmp;`
-              )
-              .replace(
-                '#include <begin_vertex>',
-                `#include <begin_vertex>
-                #ifdef USE_INSTANCING
-                float swayH = max(0.0, position.y);
-                vec4 instOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-                float gWave = sin(uTime * 2.2 + instOrigin.x * 0.38 + instOrigin.z * 0.31) * 0.7
-                            + sin(uTime * 3.9 + instOrigin.x * 0.85 - instOrigin.z * 0.62) * 0.3;
-                transformed.xz += uWindDir * (gWave * uWindAmp * swayH * swayH * 5.2);
-                #endif`
-              );
-          };
 
           const baseRoughCol = new THREE.Color(pal.rough);
           const tuftColors = [
@@ -7697,9 +7666,6 @@
         if (flagPennantMesh) {
           flagPennantMesh.rotation.y = Math.sin(elapsed * 4.5) * 0.16;
         }
-        grassWindUniforms.uTime.value = elapsed;
-        grassWindUniforms.uWindDir.value.set(-Math.sin(state.windAngle), -Math.cos(state.windAngle));
-        grassWindUniforms.uWindAmp.value = 0.035 + Math.min(18, state.windSpeed || 5) * 0.004;
 
         // Subtle living gallery idle weight-shift & look
         for (let i = 0; i < animatedFans.length; i++) {
@@ -7856,7 +7822,13 @@
 
         skyDome.position.copy(camera.position);
         updateSunAnchor(state.mode === 'home' ? _homeSunFocus : shadowFocus);
-        renderer.render(scene, camera);
+        // A render error must never kill the loop: catch it, record it, keep ticking.
+        try {
+          renderer.render(scene, camera);
+          window.__tgaRenderFrames = (window.__tgaRenderFrames || 0) + 1;
+        } catch (e) {
+          window.__tgaRenderError = String((e && e.message) || e).slice(0, 160);
+        }
 
         if (isSoftwareGl) afterDraw(tick);
         else frameId = requestAnimationFrame(tick);
