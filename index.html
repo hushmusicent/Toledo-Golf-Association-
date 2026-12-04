@@ -1034,7 +1034,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.23</div>
+        <div class="build-tag">BUILD v2026.11.21.24</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1074,7 +1074,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.23</div>
+        <div class="build-tag">BUILD v2026.11.21.24</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1093,7 +1093,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.23</div>
+        <div class="build-tag">BUILD v2026.11.21.24</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1111,7 +1111,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.23</div>
+          <div class="build-tag">BUILD v2026.11.21.24</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -1159,6 +1159,14 @@
         <div class="field-group">
           <label class="field-label" for="golfer-name-input">Golfer Name</label>
           <input class="text-input" id="golfer-name-input" type="text" maxlength="18" value="Hush" />
+        </div>
+
+        <div class="field-group">
+          <span class="field-label">Gender</span>
+          <div class="seg-row" id="gender-picker">
+            <button class="seg-btn active" data-gender="male">Male</button>
+            <button class="seg-btn" data-gender="female">Female</button>
+          </div>
         </div>
 
         <div class="field-group">
@@ -2708,6 +2716,7 @@
             hatColor: '#c8102e',
             pants: '#2c3338',
             hair: 'short',
+            gender: 'male',
             build: 'standard',
             shoeType: 'sneakers',
             shoeColor: '#17191c',
@@ -2741,6 +2750,7 @@
                 hatColor: parsed.golfer?.hatColor || '#c8102e',
                 pants: parsed.golfer?.pants || '#2c3338',
                 hair: parsed.golfer?.hair || 'short',
+                gender: parsed.golfer?.gender || 'male',
                 build: parsed.golfer?.build || 'standard',
                 shoeType: parsed.golfer?.shoeType || 'sneakers',
                 shoeColor: parsed.golfer?.shoeColor || '#17191c',
@@ -2809,7 +2819,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.23
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.24
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -2877,6 +2887,7 @@
             hatColor: parsed.golfer?.hatColor || '#c8102e',
             pants: parsed.golfer?.pants || '#2c3338',
             hair: parsed.golfer?.hair || 'short',
+            gender: parsed.golfer?.gender || 'male',
             build: parsed.golfer?.build || 'standard',
             shoeType: parsed.golfer?.shoeType || 'sneakers',
             shoeColor: parsed.golfer?.shoeColor || '#17191c',
@@ -3239,7 +3250,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.23)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.24)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3352,7 +3363,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.23): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.24): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
@@ -4973,10 +4984,15 @@
         const gCfg = saveData.golfer;
         const equipped = new Set(saveData.equippedItems);
 
-        const buildScale =
+        const isFemale = gCfg.gender === 'female';
+        const _baseScale =
           gCfg.build === 'biglou' ? { w: 1.38, h: 1.12 } :
           gCfg.build === 'bigguy' ? { w: 1.24, h: 1.03 } :
           { w: 1.0, h: 1.0 };
+        // Female golfer: slimmer frame, slightly shorter.
+        const buildScale = isFemale
+          ? { w: _baseScale.w * 0.88, h: _baseScale.h * 0.97 }
+          : _baseScale;
 
         const isPolo = equipped.has('albatross_polo') && !equipped.has('sunday_hoodie');
         const shirtColor = equipped.has('sunday_hoodie')
@@ -5036,7 +5052,7 @@
 
         // Sculpted hips/seat + trouser waistband + belt + buckle
         const pelvisMesh = M(new THREE.CylinderGeometry(0.175, 0.185, 0.17, 18), matPants, 0, 0.015, 0);
-        pelvisMesh.scale.set(1.12, 1, 0.78);
+        pelvisMesh.scale.set(isFemale ? 1.29 : 1.12, 1, 0.78);
         pelvisPivot.add(pelvisMesh);
         const hipSeat = M(new THREE.SphereGeometry(0.17, 16, 12), matPants, 0, -0.02, -0.015);
         hipSeat.scale.set(1.14, 0.62, 0.78);
@@ -5070,13 +5086,21 @@
           new THREE.Vector2(0.072, 0.365),
         ];
         const chestMesh = M(new THREE.LatheGeometry(chestProfile, 20), matShirt, 0, 0, 0);
-        chestMesh.scale.set(1.16, 1, 0.76);
+        chestMesh.scale.set(isFemale ? 1.02 : 1.16, 1, 0.76);
+        if (isFemale) {
+          // Subtle bust — two flattened spheres on the chest, shirt material.
+          [-0.075, 0.075].forEach((bx) => {
+            const bust = M(new THREE.SphereGeometry(0.055, 12, 10), matShirt, bx, 0.14, 0.13);
+            bust.scale.set(1, 0.85, 0.55);
+            chestPivot.add(bust);
+          });
+        }
         chestPivot.add(chestMesh);
 
         // Shoulder yoke
         const shoulderYoke = M(new THREE.CapsuleGeometry(0.082, 0.32, 8, 14), matShirt, 0, 0.30, 0);
         shoulderYoke.rotation.z = Math.PI / 2;
-        shoulderYoke.scale.set(1, 1, 0.92);
+        shoulderYoke.scale.set(1, isFemale ? 0.82 : 1, 0.92);
         chestPivot.add(shoulderYoke);
 
         if (isPolo) {
@@ -5138,10 +5162,12 @@
         nose.rotation.x = Math.PI / 2;
         headPivot.add(nose);
         headPivot.add(M(new THREE.BoxGeometry(0.042, 0.007, 0.01), matDark, 0, 0.060, 0.108));
-        const goatee = M(new THREE.SphereGeometry(0.036, 12, 10), matHair, 0, 0.028, 0.088);
-        goatee.scale.set(0.95, 0.72, 0.55);
-        headPivot.add(goatee);
-        headPivot.add(M(new THREE.BoxGeometry(0.048, 0.011, 0.011), matHair, 0, 0.072, 0.108));
+        if (!isFemale) {
+          const goatee = M(new THREE.SphereGeometry(0.036, 12, 10), matHair, 0, 0.028, 0.088);
+          goatee.scale.set(0.95, 0.72, 0.55);
+          headPivot.add(goatee);
+          headPivot.add(M(new THREE.BoxGeometry(0.048, 0.011, 0.011), matHair, 0, 0.072, 0.108));
+        }
 
         // White glasses
         [-0.048, 0.048].forEach((gx) => {
@@ -7159,6 +7185,9 @@
         document.querySelectorAll('#hat-picker [data-hat]').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.hat === saveData.golfer.hat);
         });
+        document.querySelectorAll('#gender-picker [data-gender]').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.gender === (saveData.golfer.gender || 'male'));
+        });
         document.querySelectorAll('#hair-picker [data-hair]').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.hair === (saveData.golfer.hair || 'short'));
         });
@@ -7400,6 +7429,20 @@
       document.querySelectorAll('#shoe-picker [data-shoe]').forEach((btn) => {
         btn.addEventListener('click', () => {
           saveData.golfer.shoeType = btn.dataset.shoe;
+          persistSave();
+          rebuildGolferMesh();
+          placeGolferAtBall();
+          renderCreatorPickers();
+        });
+      });
+
+      document.querySelectorAll('#gender-picker [data-gender]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          saveData.golfer.gender = btn.dataset.gender;
+          // Switching to female defaults short/bald hair to long.
+          if (btn.dataset.gender === 'female' && (saveData.golfer.hair === 'short' || saveData.golfer.hair === 'bald')) {
+            saveData.golfer.hair = 'long';
+          }
           persistSave();
           rebuildGolferMesh();
           placeGolferAtBall();
