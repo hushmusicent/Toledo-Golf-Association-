@@ -1466,6 +1466,9 @@
     <script type="module">
       import * as THREE from 'three';
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import { initializeApp, getApps, getApp } from 'firebase/app';
+      import * as fbAuthMod from 'firebase/auth';
+      import * as fbFirestoreMod from 'firebase/firestore';
 
       // =========================================================================
       // 1. EXACT COURSE DATA (Toledo Golf Association — 44 Courses)
@@ -2831,9 +2834,10 @@
       }
       migrateLegacySave();
       let saveData = null;
+      let stateReady = false;
       function switchProfile(name) {
         currentProfile = name;
-        if (typeof state !== 'undefined') state.profile = name;
+        if (stateReady) state.profile = name;
         saveData = loadSave(name);
         rememberProfile(name);
         persistSave();
@@ -2995,7 +2999,7 @@
       async function loginAsFirebase(user, desiredName) {
         fb.user = user;
         currentProfile = user.uid;
-        if (typeof state !== 'undefined') state.profile = user.email || '';
+        if (stateReady) state.profile = user.email || '';
         const res = await fbLoadSaveForUser(user);
         saveData = res.save;
         // A name typed at sign-up wins over the migrated local name.
@@ -3010,49 +3014,18 @@
       }
       function fbSetStatus(status) {
         fb.status = status;
-        if (typeof state !== 'undefined' && state && state.mode === 'login') renderLogin();
+        if (stateReady && state.mode === 'login') renderLogin();
       }
-      // The AI Studio preview loads three.js from unpkg fine but would not
-      // load the SDK from gstatic, so try gstatic first and fall back to the
-      // same SDK from jsDelivr (its +esm build stays on jsDelivr and never
-      // touches gstatic). Either source gives the same Firebase API.
-      const FB_SDK_SOURCES = [
-        [
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-app.js`,
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-auth.js`,
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-firestore.js`,
-        ],
-        [
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/app/+esm`,
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/auth/+esm`,
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/firestore/+esm`,
-        ],
-      ];
-      async function fbLoadSdk() {
-        let lastErr = null;
-        for (const [appUrl, authUrl, fsUrl] of FB_SDK_SOURCES) {
-          try {
-            const load = Promise.all([
-              import(appUrl), import(authUrl), import(fsUrl),
-            ]);
-            const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase SDK load timed out')), 10000));
-            const [appMod, authMod, fsMod] = await Promise.race([load, timeout]);
-            return { appMod, authMod, fsMod };
-          } catch (e) { lastErr = e; }
-        }
-        throw lastErr || new Error('Firebase SDK failed to load');
-      }
-      async function initFirebase() {
+      function initFirebase() {
         try {
-          const { appMod, authMod, fsMod } = await fbLoadSdk();
-          const app = appMod.initializeApp(FIREBASE_CONFIG);
-          fb._mods = { auth: authMod, fs: fsMod };
-          fb.auth = authMod.getAuth(app);
-          fb.db = fsMod.getFirestore(app);
+          const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
+          fb._mods = { auth: fbAuthMod, fs: fbFirestoreMod };
+          fb.auth = fbAuthMod.getAuth(app);
+          fb.db = fbFirestoreMod.getFirestore(app);
           fbSetStatus('ready');
-          authMod.onAuthStateChanged(fb.auth, async (user) => {
+          fbAuthMod.onAuthStateChanged(fb.auth, async (user) => {
             fb.user = user || null;
-            if (typeof state === 'undefined' || !state) return;
+            if (!stateReady) return;
             if (user && state.mode === 'login') {
               // Already signed in: load the cloud save and go straight to the menu.
               currentProfile = user.uid;
@@ -3066,13 +3039,10 @@
             }
           });
         } catch (e) {
-          // No network / CDN blocked: local name profiles keep working.
           fb.lastError = (e && e.message) ? String(e.message).slice(0, 80) : 'load failed';
           fbSetStatus('unavailable');
         }
       }
-      // Kick off the lazy load; it must never block the game starting.
-      initFirebase();
 
 
       // =========================================================================
@@ -3157,55 +3127,66 @@
       // 4. THREE.JS RENDERER, SCENE, LIGHTING & SKY DOME
       // =========================================================================
       const viewportEl = document.getElementById('viewport');
+      const initW = Math.max(1, window.innerWidth);
+      const initH = Math.max(1, window.innerHeight);
+
+      const renderer = (() => {
+        const optsList = [
+          { antialias: true, powerPreference: 'high-performance' },
+          { antialias: false, powerPreference: 'default' },
+        ];
+        for (const opts of optsList) {
+          try {
+            return new THREE.WebGLRenderer(opts);
+          } catch {}
+        }
+        return null;
+      })();
+
       const isSoftwareGl = (() => {
+        if (!renderer) return true;
         try {
-          const probe = document.createElement('canvas');
-          probe.width = 1;
-          probe.height = 1;
-          const gl = probe.getContext('webgl2');
+          const gl = renderer.getContext();
           if (!gl) return true;
           const ext = gl.getExtension('WEBGL_debug_renderer_info');
           const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
           const gpu = String(gl.getParameter(param) || '');
-          gl.getExtension('WEBGL_lose_context')?.loseContext();
           return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
         } catch {
-          return true;
+          return false;
         }
       })();
 
-      const renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
-      });
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.05;
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-      const initW = Math.max(1, window.innerWidth);
-      const initH = Math.max(1, window.innerHeight);
-      renderer.setSize(initW, initH);
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = isSoftwareGl ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-      viewportEl.appendChild(renderer.domElement);
+      if (renderer) {
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(initW, initH);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = isSoftwareGl ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+        viewportEl.appendChild(renderer.domElement);
+      }
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.4, 1800);
 
-      try {
-        const hasHalfFloatEnv = renderer.capabilities.isWebGL2
-          ? (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))
-          : (renderer.extensions.has('OES_texture_half_float') &&
-             renderer.extensions.has('OES_texture_half_float_linear') &&
-             renderer.extensions.has('EXT_color_buffer_half_float'));
-        if (hasHalfFloatEnv) {
-          const pmrem = new THREE.PMREMGenerator(renderer);
-          const roomEnv = new RoomEnvironment(renderer);
-          scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-          roomEnv.dispose();
-          pmrem.dispose();
-        }
-      } catch {}
+      if (renderer) {
+        try {
+          const hasHalfFloatEnv = renderer.capabilities.isWebGL2
+            ? (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))
+            : (renderer.extensions.has('OES_texture_half_float') &&
+               renderer.extensions.has('OES_texture_half_float_linear') &&
+               renderer.extensions.has('EXT_color_buffer_half_float'));
+          if (hasHalfFloatEnv) {
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            const roomEnv = new RoomEnvironment(renderer);
+            scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+            roomEnv.dispose();
+            pmrem.dispose();
+          }
+        } catch {}
+      }
 
       // Sky gradient dome + sun disc
       const skyCanvas = document.createElement('canvas');
@@ -3271,7 +3252,7 @@
         hemiLight.intensity = cfg.hemiIntensity;
         scene.fog.color.setHex(cfg.fogColor);
         scene.fog.density = cfg.fogDensity;
-        renderer.toneMappingExposure = cfg.exposure;
+        if (renderer) renderer.toneMappingExposure = cfg.exposure;
         sunDisc.material.color.set(cfg.sunDisc);
 
         updateSunAnchor(shadowFocus);
@@ -3650,7 +3631,7 @@
           tex.wrapS = THREE.RepeatWrapping;
           tex.wrapT = THREE.RepeatWrapping;
           tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = Math.min(8, Math.max(1, renderer.capabilities.getMaxAnisotropy()));
+          tex.anisotropy = renderer ? Math.min(8, Math.max(1, renderer.capabilities.getMaxAnisotropy())) : 1;
           tex.needsUpdate = true;
           return tex;
         };
@@ -5626,6 +5607,7 @@
         homeAngle: 0,
         toastTimer: 0,
       };
+      stateReady = true;
 
       function getBonusStats() {
         const eq = new Set(saveData.equippedItems);
@@ -7576,7 +7558,7 @@
         // Fullscreen changes the viewport: resize the renderer to match.
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        if (renderer) renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
       document.getElementById('btn-flyover').addEventListener('click', () => {
@@ -7715,11 +7697,12 @@
       }
 
       initDefaultScene();
+      initFirebase();
 
       let frameId = 0;
       let glContextLost = false;
       function afterDraw(cb) {
-        const gl = renderer.getContext();
+        const gl = renderer ? renderer.getContext() : null;
         if (!gl || gl.isContextLost() || typeof gl.fenceSync !== 'function') {
           frameId = window.setTimeout(cb, 80);
           return;
@@ -7747,14 +7730,16 @@
       }
 
       const _vFlightOffset = new THREE.Vector3();
-      renderer.domElement.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-        glContextLost = true;
-      });
-      renderer.domElement.addEventListener('webglcontextrestored', () => {
-        glContextLost = false;
-        tick();
-      });
+      if (renderer) {
+        renderer.domElement.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+          glContextLost = true;
+        });
+        renderer.domElement.addEventListener('webglcontextrestored', () => {
+          glContextLost = false;
+          tick();
+        });
+      }
 
       function tick() {
         if (glContextLost) return;
@@ -7926,11 +7911,13 @@
         skyDome.position.copy(camera.position);
         updateSunAnchor(state.mode === 'home' ? _homeSunFocus : shadowFocus);
         // A render error must never kill the loop: catch it, record it, keep ticking.
-        try {
-          renderer.render(scene, camera);
-          window.__tgaRenderFrames = (window.__tgaRenderFrames || 0) + 1;
-        } catch (e) {
-          window.__tgaRenderError = String((e && e.message) || e).slice(0, 160);
+        if (renderer) {
+          try {
+            renderer.render(scene, camera);
+            window.__tgaRenderFrames = (window.__tgaRenderFrames || 0) + 1;
+          } catch (e) {
+            window.__tgaRenderError = String((e && e.message) || e).slice(0, 160);
+          }
         }
 
         if (isSoftwareGl) afterDraw(tick);
@@ -7942,7 +7929,7 @@
         const rh = Math.max(1, window.innerHeight);
         camera.aspect = rw / rh;
         camera.updateProjectionMatrix();
-        renderer.setSize(rw, rh);
+        if (renderer) renderer.setSize(rw, rh);
       });
 
       tick();
