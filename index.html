@@ -1410,6 +1410,9 @@
     <script type="module">
       import * as THREE from 'three';
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import { initializeApp, getApps, getApp } from 'firebase/app';
+      import * as fbAuthMod from 'firebase/auth';
+      import * as fbFirestoreMod from 'firebase/firestore';
 
       // =========================================================================
       // 1. EXACT COURSE DATA (Toledo Golf Association — 44 Courses)
@@ -2956,45 +2959,14 @@
         fb.status = status;
         if (typeof state !== 'undefined' && state && state.mode === 'login') renderLogin();
       }
-      // The AI Studio preview loads three.js from unpkg fine but would not
-      // load the SDK from gstatic, so try gstatic first and fall back to the
-      // same SDK from jsDelivr (its +esm build stays on jsDelivr and never
-      // touches gstatic). Either source gives the same Firebase API.
-      const FB_SDK_SOURCES = [
-        [
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-app.js`,
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-auth.js`,
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-firestore.js`,
-        ],
-        [
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/app/+esm`,
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/auth/+esm`,
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/firestore/+esm`,
-        ],
-      ];
-      async function fbLoadSdk() {
-        let lastErr = null;
-        for (const [appUrl, authUrl, fsUrl] of FB_SDK_SOURCES) {
-          try {
-            const load = Promise.all([
-              import(appUrl), import(authUrl), import(fsUrl),
-            ]);
-            const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase SDK load timed out')), 10000));
-            const [appMod, authMod, fsMod] = await Promise.race([load, timeout]);
-            return { appMod, authMod, fsMod };
-          } catch (e) { lastErr = e; }
-        }
-        throw lastErr || new Error('Firebase SDK failed to load');
-      }
-      async function initFirebase() {
+      function initFirebase() {
         try {
-          const { appMod, authMod, fsMod } = await fbLoadSdk();
-          const app = appMod.initializeApp(FIREBASE_CONFIG);
-          fb._mods = { auth: authMod, fs: fsMod };
-          fb.auth = authMod.getAuth(app);
-          fb.db = fsMod.getFirestore(app);
+          const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
+          fb._mods = { auth: fbAuthMod, fs: fbFirestoreMod };
+          fb.auth = fbAuthMod.getAuth(app);
+          fb.db = fbFirestoreMod.getFirestore(app);
           fbSetStatus('ready');
-          authMod.onAuthStateChanged(fb.auth, async (user) => {
+          fbAuthMod.onAuthStateChanged(fb.auth, async (user) => {
             fb.user = user || null;
             if (typeof state === 'undefined' || !state) return;
             if (user && state.mode === 'login') {
@@ -3010,13 +2982,10 @@
             }
           });
         } catch (e) {
-          // No network / CDN blocked: local name profiles keep working.
           fb.lastError = (e && e.message) ? String(e.message).slice(0, 80) : 'load failed';
           fbSetStatus('unavailable');
         }
       }
-      // Kick off the lazy load; it must never block the game starting.
-      initFirebase();
 
 
       // =========================================================================
@@ -7625,6 +7594,7 @@
       }
 
       initDefaultScene();
+      initFirebase();
 
       let frameId = 0;
       let glContextLost = false;
