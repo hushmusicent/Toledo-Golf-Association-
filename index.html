@@ -1493,6 +1493,16 @@
     <script type="module">
       import * as THREE from 'three';
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import { initializeApp, getApps, getApp } from 'firebase/app';
+      import {
+        getAuth,
+        onAuthStateChanged,
+        createUserWithEmailAndPassword,
+        signInWithEmailAndPassword,
+        sendPasswordResetEmail,
+        signOut,
+      } from 'firebase/auth';
+      import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 
       // =========================================================================
       // 1. EXACT COURSE DATA (Toledo Golf Association — 44 Courses)
@@ -3040,45 +3050,24 @@
         fb.status = status;
         if (stateReady && state.mode === 'login') renderLogin();
       }
-      // Lazy Firebase SDK load (v.32): dynamic import from the CDN inside
-      // try/catch — a bare static import kills the WHOLE module (black 3D)
-      // when the Firebase package is not resolvable. Either CDN source gives
-      // the same Firebase API; if both fail, local name profiles keep working.
-      const FB_SDK_SOURCES = [
-        [
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-app.js`,
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-auth.js`,
-          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-firestore.js`,
-        ],
-        [
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/app/+esm`,
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/auth/+esm`,
-          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/firestore/+esm`,
-        ],
-      ];
-      async function fbLoadSdk() {
-        let lastErr = null;
-        for (const [appUrl, authUrl, fsUrl] of FB_SDK_SOURCES) {
-          try {
-            const load = Promise.all([
-              import(appUrl), import(authUrl), import(fsUrl),
-            ]);
-            const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase SDK load timed out')), 10000));
-            const [appMod, authMod, fsMod] = await Promise.race([load, timeout]);
-            return { appMod, authMod, fsMod };
-          } catch (e) { lastErr = e; }
-        }
-        throw lastErr || new Error('Firebase SDK failed to load');
-      }
-      async function initFirebase() {
+      function initFirebase() {
         try {
-          const { appMod, authMod, fsMod } = await fbLoadSdk();
-          const app = appMod.initializeApp(FIREBASE_CONFIG);
-          fb._mods = { auth: authMod, fs: fsMod };
-          fb.auth = authMod.getAuth(app);
-          fb.db = fsMod.getFirestore(app);
+          const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
+          fb._mods = {
+            auth: {
+              getAuth,
+              onAuthStateChanged,
+              createUserWithEmailAndPassword,
+              signInWithEmailAndPassword,
+              sendPasswordResetEmail,
+              signOut,
+            },
+            fs: { getFirestore, doc, getDoc, setDoc, serverTimestamp },
+          };
+          fb.auth = getAuth(app);
+          fb.db = getFirestore(app);
           fbSetStatus('ready');
-          authMod.onAuthStateChanged(fb.auth, async (user) => {
+          onAuthStateChanged(fb.auth, async (user) => {
             fb.user = user || null;
             if (!stateReady) return;
             if (user && state.mode === 'login') {
@@ -3094,7 +3083,7 @@
             }
           });
         } catch (e) {
-          // No network / CDN blocked: local name profiles keep working.
+          // Local name profiles keep working if Firebase cannot initialize.
           fb.lastError = (e && e.message) ? String(e.message).slice(0, 80) : 'load failed';
           fbSetStatus('unavailable');
         }
