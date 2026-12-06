@@ -3129,17 +3129,43 @@
       const viewportEl = document.getElementById('viewport');
       const initW = Math.max(1, window.innerWidth);
       const initH = Math.max(1, window.innerHeight);
+      const isCompactDevice = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(initW, initH) <= 768;
 
       const renderer = (() => {
-        const optsList = [
-          { antialias: true, powerPreference: 'high-performance' },
+        const canvas = document.createElement('canvas');
+        let contextError = '';
+        const onContextErr = (e) => {
+          contextError = (e && e.statusMessage) || contextError;
+        };
+        canvas.addEventListener('webglcontextcreationerror', onContextErr);
+        const attempts = [
+          { antialias: !isCompactDevice, powerPreference: isCompactDevice ? 'default' : 'high-performance' },
           { antialias: false, powerPreference: 'default' },
         ];
-        for (const opts of optsList) {
+        for (const opts of attempts) {
+          const glOpts = {
+            alpha: true,
+            depth: true,
+            stencil: true,
+            antialias: opts.antialias,
+            premultipliedAlpha: true,
+            preserveDrawingBuffer: false,
+            powerPreference: opts.powerPreference,
+            failIfMajorPerformanceCaveat: false,
+          };
+          let gl = null;
           try {
-            return new THREE.WebGLRenderer(opts);
+            gl = canvas.getContext('webgl2', glOpts) || canvas.getContext('webgl', glOpts);
           } catch {}
+          if (gl) {
+            canvas.removeEventListener('webglcontextcreationerror', onContextErr);
+            try {
+              return new THREE.WebGLRenderer({ canvas, context: gl, ...opts });
+            } catch {}
+          }
+          if (/blocked|context loss/i.test(contextError)) break;
         }
+        canvas.removeEventListener('webglcontextcreationerror', onContextErr);
         return null;
       })();
 
@@ -3161,17 +3187,19 @@
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.05;
-        renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setPixelRatio(
+          isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCompactDevice ? 1.25 : 2)
+        );
         renderer.setSize(initW, initH);
         renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = isSoftwareGl ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+        renderer.shadowMap.type = (isSoftwareGl || isCompactDevice) ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
         viewportEl.appendChild(renderer.domElement);
       }
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.4, 1800);
 
-      if (renderer) {
+      if (renderer && !isSoftwareGl) {
         try {
           const hasHalfFloatEnv = renderer.capabilities.isWebGL2
             ? (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))
@@ -3213,8 +3241,9 @@
 
       const sunLight = new THREE.DirectionalLight(0xfffaf2, 2.1);
       sunLight.castShadow = true;
-      sunLight.shadow.mapSize.width = isSoftwareGl ? 1024 : 2048;
-      sunLight.shadow.mapSize.height = isSoftwareGl ? 1024 : 2048;
+      const shadowDim = (isSoftwareGl || isCompactDevice) ? 1024 : 2048;
+      sunLight.shadow.mapSize.width = shadowDim;
+      sunLight.shadow.mapSize.height = shadowDim;
       sunLight.shadow.camera.near = 10;
       sunLight.shadow.camera.far = 650;
       const sd = 175;
@@ -4152,7 +4181,8 @@
             baseRoughCol.clone().lerp(new THREE.Color(0x3a7a36), 0.35),
           ];
 
-          const TUFTS = 10000;
+          const TUFTS = (isSoftwareGl || isCompactDevice) ? 3200 : 7500;
+          const PASS_A_CAP = Math.floor(TUFTS * 0.65);
           const tuftMesh = new THREE.InstancedMesh(tuftGeo, tuftMat, TUFTS);
           const _tuftM4 = new THREE.Matrix4();
           const _tuftQ = new THREE.Quaternion();
@@ -4181,9 +4211,9 @@
             return true;
           };
 
-          // Pass A (~6,500 clumps): lush first-cut & primary rough flanking tee, fairway, & green
+          // Pass A: lush first-cut & primary rough flanking tee, fairway, & green
           let triesA = 0;
-          while (placed < 6500 && triesA < 24000) {
+          while (placed < PASS_A_CAP && triesA < 24000) {
             triesA++;
             const zone = tuftRand();
             let tx, tz;
@@ -7734,15 +7764,27 @@
         renderer.domElement.addEventListener('webglcontextlost', (e) => {
           e.preventDefault();
           glContextLost = true;
+          if (frameId) {
+            cancelAnimationFrame(frameId);
+            clearTimeout(frameId);
+            frameId = 0;
+          }
         });
         renderer.domElement.addEventListener('webglcontextrestored', () => {
           glContextLost = false;
           tick();
         });
       }
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && renderer && !glContextLost && !frameId) {
+          clock.getDelta();
+          tick();
+        }
+      });
 
       function tick() {
-        if (glContextLost) return;
+        frameId = 0;
+        if (glContextLost || document.hidden || !renderer) return;
         const dt = Math.min(0.25, clock.getDelta()); // was 0.05: slow devices starved game time
         const elapsed = clock.getElapsedTime();
 
