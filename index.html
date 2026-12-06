@@ -993,6 +993,51 @@
         color: var(--text-muted);
       }
 
+      .shop-icon {
+        font-size: 44px;
+        line-height: 1;
+        margin-bottom: 6px;
+      }
+
+      /* Golfer view: transparent overlay over the 3D golfer, name on top, Close at the bottom. */
+      #golfer-view-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 5;
+        pointer-events: none;
+      }
+
+      .golfer-view-top {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        text-align: center;
+        padding: 18px 16px 0;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+      }
+
+      .golfer-view-name {
+        font-family: var(--font-display);
+        font-size: 30px;
+        color: #fff;
+      }
+
+      .golfer-view-sub {
+        font-size: 13px;
+        color: var(--text-muted);
+        margin-top: 2px;
+      }
+
+      #btn-golfer-view-close {
+        position: absolute;
+        bottom: 22px;
+        left: 50%;
+        transform: translateX(-50%);
+        pointer-events: auto;
+        min-width: 160px;
+      }
+
       .skill-row {
         display: flex;
         align-items: center;
@@ -1034,7 +1079,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.27</div>
+        <div class="build-tag">BUILD v2026.11.21.28</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1074,7 +1119,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.27</div>
+        <div class="build-tag">BUILD v2026.11.21.28</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1086,6 +1131,7 @@
           <button class="btn-secondary" id="btn-menu-golfer" style="flex:1;">Edit Golfer</button>
           <button class="btn-secondary" id="btn-menu-logout" style="flex:1;">Switch Player</button>
         </div>
+        <button class="btn-secondary" id="btn-menu-view-golfer" style="width:100%; margin-top:10px;">👀 View Golfer</button>
         <button class="btn-secondary" id="btn-menu-fullscreen" style="width:100%; margin-top:10px;">⛶ Fullscreen — rotate to landscape</button>
       </div>
     </div>
@@ -1093,7 +1139,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.27</div>
+        <div class="build-tag">BUILD v2026.11.21.28</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1111,7 +1157,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.27</div>
+          <div class="build-tag">BUILD v2026.11.21.28</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -1362,6 +1408,15 @@
       </div>
     </div>
 
+    <!-- GOLFER VIEW SCREEN -->
+    <div id="golfer-view-screen" class="hidden">
+      <div class="golfer-view-top">
+        <div class="golfer-view-name" id="golfer-view-name">Hush</div>
+        <div class="golfer-view-sub" id="golfer-view-sub"></div>
+      </div>
+      <button class="btn-primary" id="btn-golfer-view-close">Close</button>
+    </div>
+
     <!-- PRO SHOP & SKILLS MODAL -->
     <div id="shop-modal" class="modal-backdrop hidden">
       <div class="modal-card">
@@ -1373,6 +1428,7 @@
               <span>Round Points: <strong id="shop-points">0 pts</strong></span>
             </div>
           </div>
+          <button class="btn-secondary" id="btn-shop-view-golfer" style="margin-right:8px;">👀 View Golfer</button>
           <button class="btn-secondary" id="btn-close-shop">Close</button>
         </div>
 
@@ -1410,9 +1466,6 @@
     <script type="module">
       import * as THREE from 'three';
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-      import { initializeApp, getApps, getApp } from 'firebase/app';
-      import * as fbAuthMod from 'firebase/auth';
-      import * as fbFirestoreMod from 'firebase/firestore';
 
       // =========================================================================
       // 1. EXACT COURSE DATA (Toledo Golf Association — 44 Courses)
@@ -2576,14 +2629,14 @@
       ];
 
       const PRO_SHOP_ITEMS = [
-        { id: 'albatross_polo', name: 'Albatross Polo', price: 1200, perk: 'Tour tailoring (+1.5% sweet spot)' },
-        { id: 'tour_spikes', name: 'Tour Proven Spikes', price: 1800, perk: 'Firm footing (+3% rough recovery)' },
-        { id: 'major_glove', name: 'Major Maker Glove', price: 2400, perk: 'Grip boost (+3 yd carry)' },
-        { id: 'tour_visor_pro', name: 'Tour Visor Pro', price: 1500, perk: 'Sun shield (+2% accuracy zone)' },
-        { id: 'bunker_slacks', name: 'Bunker Buster Slacks', price: 2200, perk: 'Sand poise (+6% bunker distance)' },
-        { id: 'sunday_hoodie', name: 'Sunday Red Hoodie', price: 3500, perk: 'Championship red (+4 yd carry)' },
-        { id: 'golden_cleats', name: 'Golden Cleats', price: 5000, perk: 'Torque spikes (+5 yd & tighter dispersion)' },
-        { id: 'claret_crown', name: 'Claret Crown', price: 9000, perk: 'Royal prestige (+5 yd & +3% sweet spot)' },
+        { id: 'albatross_polo', name: 'Albatross Polo', price: 1200, perk: 'Tour tailoring (+1.5% sweet spot)', icon: '👕' },
+        { id: 'tour_spikes', name: 'Tour Proven Spikes', price: 1800, perk: 'Firm footing (+3% rough recovery)', icon: '👟' },
+        { id: 'major_glove', name: 'Major Maker Glove', price: 2400, perk: 'Grip boost (+3 yd carry)', icon: '🧤' },
+        { id: 'tour_visor_pro', name: 'Tour Visor Pro', price: 1500, perk: 'Sun shield (+2% accuracy zone)', icon: '🧢' },
+        { id: 'bunker_slacks', name: 'Bunker Buster Slacks', price: 2200, perk: 'Sand poise (+6% bunker distance)', icon: '👖' },
+        { id: 'sunday_hoodie', name: 'Sunday Red Hoodie', price: 3500, perk: 'Championship red (+4 yd carry)', icon: '🧥' },
+        { id: 'golden_cleats', name: 'Golden Cleats', price: 5000, perk: 'Torque spikes (+5 yd & tighter dispersion)', icon: '👞' },
+        { id: 'claret_crown', name: 'Claret Crown', price: 9000, perk: 'Royal prestige (+5 yd & +3% sweet spot)', icon: '👑' },
       ];
 
       const RIVALS_META = [
@@ -2822,7 +2875,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.27
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.28
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -2959,14 +3012,45 @@
         fb.status = status;
         if (typeof state !== 'undefined' && state && state.mode === 'login') renderLogin();
       }
-      function initFirebase() {
+      // The AI Studio preview loads three.js from unpkg fine but would not
+      // load the SDK from gstatic, so try gstatic first and fall back to the
+      // same SDK from jsDelivr (its +esm build stays on jsDelivr and never
+      // touches gstatic). Either source gives the same Firebase API.
+      const FB_SDK_SOURCES = [
+        [
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-app.js`,
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-auth.js`,
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-firestore.js`,
+        ],
+        [
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/app/+esm`,
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/auth/+esm`,
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/firestore/+esm`,
+        ],
+      ];
+      async function fbLoadSdk() {
+        let lastErr = null;
+        for (const [appUrl, authUrl, fsUrl] of FB_SDK_SOURCES) {
+          try {
+            const load = Promise.all([
+              import(appUrl), import(authUrl), import(fsUrl),
+            ]);
+            const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase SDK load timed out')), 10000));
+            const [appMod, authMod, fsMod] = await Promise.race([load, timeout]);
+            return { appMod, authMod, fsMod };
+          } catch (e) { lastErr = e; }
+        }
+        throw lastErr || new Error('Firebase SDK failed to load');
+      }
+      async function initFirebase() {
         try {
-          const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
-          fb._mods = { auth: fbAuthMod, fs: fbFirestoreMod };
-          fb.auth = fbAuthMod.getAuth(app);
-          fb.db = fbFirestoreMod.getFirestore(app);
+          const { appMod, authMod, fsMod } = await fbLoadSdk();
+          const app = appMod.initializeApp(FIREBASE_CONFIG);
+          fb._mods = { auth: authMod, fs: fsMod };
+          fb.auth = authMod.getAuth(app);
+          fb.db = fsMod.getFirestore(app);
           fbSetStatus('ready');
-          fbAuthMod.onAuthStateChanged(fb.auth, async (user) => {
+          authMod.onAuthStateChanged(fb.auth, async (user) => {
             fb.user = user || null;
             if (typeof state === 'undefined' || !state) return;
             if (user && state.mode === 'login') {
@@ -2982,10 +3066,13 @@
             }
           });
         } catch (e) {
+          // No network / CDN blocked: local name profiles keep working.
           fb.lastError = (e && e.message) ? String(e.message).slice(0, 80) : 'load failed';
           fbSetStatus('unavailable');
         }
       }
+      // Kick off the lazy load; it must never block the game starting.
+      initFirebase();
 
 
       // =========================================================================
@@ -3224,7 +3311,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.27)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.28)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3337,7 +3424,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.27): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.28): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
@@ -6944,10 +7031,10 @@
       }
 
       // LOGIN -> CREATOR -> MENU -> MODE/FORMAT -> COURSE flow
-      const TOP_SCREENS = ['login-screen', 'menu-screen', 'mode-screen', 'home-screen', 'creator-screen', 'game-hud'];
+      const TOP_SCREENS = ['login-screen', 'menu-screen', 'mode-screen', 'home-screen', 'creator-screen', 'golfer-view-screen', 'game-hud'];
       function showScreen(name) {
         TOP_SCREENS.forEach((id) => document.getElementById(id).classList.add('hidden'));
-        const map = { login: 'login-screen', menu: 'menu-screen', mode: 'mode-screen', home: 'home-screen', creator: 'creator-screen', play: 'game-hud' };
+        const map = { login: 'login-screen', menu: 'menu-screen', mode: 'mode-screen', home: 'home-screen', creator: 'creator-screen', golfView: 'golfer-view-screen', play: 'game-hud' };
         const el = document.getElementById(map[name] || name);
         if (el) el.classList.remove('hidden');
         state.mode = name;
@@ -7026,6 +7113,27 @@
         rebuildGolferMesh();
         placeGolferAtBall();
         renderCreatorPickers();
+      }
+      // Character view: the 3D golfer on the 1st tee, slowly orbiting, no editing.
+      // returnTo: 'menu' | 'shop' — where Close goes back to.
+      function openGolferView(returnTo) {
+        state.golferViewReturn = returnTo || 'menu';
+        document.getElementById('shop-modal').classList.add('hidden');
+        state.course = COURSES[0];
+        state.mode = 'golfView';
+        showScreen('golfView');
+        const hole1 = buildHoleData(COURSES[0], 0);
+        renderHole3D(hole1);
+        state.ballPos.set(0, hole1.teeBaseY + BALL_R, 0);
+        state.aimAngle = 0;
+        state.aimTarget = 0;
+        rebuildGolferMesh();
+        placeGolferAtBall();
+        document.getElementById('golfer-view-name').textContent = saveData.golfer.name || 'Hush';
+        const gear = saveData.equippedItems.length
+          ? saveData.equippedItems.map((id) => (PRO_SHOP_ITEMS.find((i) => i.id === id) || {}).name || id).join(' · ')
+          : 'No tour gear equipped';
+        document.getElementById('golfer-view-sub').textContent = gear;
       }
       function startRound(course) {
         state.course = course;
@@ -7215,6 +7323,7 @@
           card.className = 'shop-item' + (owned ? ' owned' : '');
           card.innerHTML = `
             <div>
+              <div class="shop-icon">${item.icon || '⛳'}</div>
               <div class="shop-name">${item.name}</div>
               <div class="shop-perk" style="margin-top:4px;">${item.perk}</div>
             </div>
@@ -7328,6 +7437,18 @@
       document.getElementById('btn-mode-pvp').addEventListener('click', () => { state.gameMode = 'pvp'; renderMode(); showScreen('mode'); });
       document.getElementById('btn-menu-shop').addEventListener('click', openShopModal);
       document.getElementById('btn-menu-golfer').addEventListener('click', () => { state.creatorReturn = 'menu'; openCreator(); });
+      document.getElementById('btn-menu-view-golfer').addEventListener('click', () => openGolferView('menu'));
+      document.getElementById('btn-shop-view-golfer').addEventListener('click', () => openGolferView('shop'));
+      document.getElementById('btn-golfer-view-close').addEventListener('click', () => {
+        if (state.golferViewReturn === 'shop') {
+          showScreen('menu');
+          renderMenu();
+          openShopModal();
+        } else {
+          showScreen('menu');
+          renderMenu();
+        }
+      });
       document.getElementById('btn-menu-logout').addEventListener('click', async () => {
         if (fb.user && fb.auth && fb._mods) { try { await fb._mods.auth.signOut(fb.auth); } catch {} fb.user = null; }
         showScreen('login');
@@ -7594,7 +7715,6 @@
       }
 
       initDefaultScene();
-      initFirebase();
 
       let frameId = 0;
       let glContextLost = false;
@@ -7672,18 +7792,22 @@
             -70 + Math.cos(state.homeAngle) * r
           );
           camera.lookAt(0, 2, -105);
-        } else if (state.mode === 'creator') {
+        } else if (state.mode === 'creator' || state.mode === 'golfView') {
           // Close-up orbital camera on golfer on 1st tee.
-          // Frame the full golfer head-to-toe (including shoes & turf!) in the FREE area:
-          // portrait = bottom sheet (56vh), so shift view up cleanly into top 44%;
-          // wide screen = left panel, so shift view right of it.
-          const _panel = document.querySelector('.creator-panel');
-          const _panelW = _panel ? _panel.offsetWidth : 0;
+          // Creator: frame the full golfer head-to-toe in the FREE area (portrait = bottom
+          // sheet, so shift view up into top 44%; wide = left panel, so shift right of it).
+          // Golfer view: no panel, so the golfer stays centred (no view offset).
           const isPortrait = window.innerWidth < window.innerHeight;
-          if (isPortrait) {
-            camera.setViewOffset(window.innerWidth, window.innerHeight, 0, window.innerHeight * 0.28, window.innerWidth, window.innerHeight);
-          } else if (_panelW > 0) {
-            camera.setViewOffset(window.innerWidth, window.innerHeight, -_panelW / 2, 0, window.innerWidth, window.innerHeight);
+          if (state.mode === 'creator') {
+            const _panel = document.querySelector('.creator-panel');
+            const _panelW = _panel ? _panel.offsetWidth : 0;
+            if (isPortrait) {
+              camera.setViewOffset(window.innerWidth, window.innerHeight, 0, window.innerHeight * 0.28, window.innerWidth, window.innerHeight);
+            } else if (_panelW > 0) {
+              camera.setViewOffset(window.innerWidth, window.innerHeight, -_panelW / 2, 0, window.innerWidth, window.innerHeight);
+            } else {
+              camera.clearViewOffset();
+            }
           } else {
             camera.clearViewOffset();
           }
