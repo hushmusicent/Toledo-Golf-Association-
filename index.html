@@ -1079,7 +1079,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.28</div>
+        <div class="build-tag">BUILD v2026.11.21.29</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1119,7 +1119,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.28</div>
+        <div class="build-tag">BUILD v2026.11.21.29</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1139,7 +1139,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.28</div>
+        <div class="build-tag">BUILD v2026.11.21.29</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1157,7 +1157,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.28</div>
+          <div class="build-tag">BUILD v2026.11.21.29</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -1466,9 +1466,6 @@
     <script type="module">
       import * as THREE from 'three';
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-      import { initializeApp, getApps, getApp } from 'firebase/app';
-      import * as fbAuthMod from 'firebase/auth';
-      import * as fbFirestoreMod from 'firebase/firestore';
 
       // =========================================================================
       // 1. EXACT COURSE DATA (Toledo Golf Association — 44 Courses)
@@ -2834,10 +2831,9 @@
       }
       migrateLegacySave();
       let saveData = null;
-      let stateReady = false;
       function switchProfile(name) {
         currentProfile = name;
-        if (stateReady) state.profile = name;
+        if (typeof state !== 'undefined') state.profile = name;
         saveData = loadSave(name);
         rememberProfile(name);
         persistSave();
@@ -2879,7 +2875,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.28
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.29
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -2999,7 +2995,7 @@
       async function loginAsFirebase(user, desiredName) {
         fb.user = user;
         currentProfile = user.uid;
-        if (stateReady) state.profile = user.email || '';
+        if (typeof state !== 'undefined') state.profile = user.email || '';
         const res = await fbLoadSaveForUser(user);
         saveData = res.save;
         // A name typed at sign-up wins over the migrated local name.
@@ -3014,18 +3010,49 @@
       }
       function fbSetStatus(status) {
         fb.status = status;
-        if (stateReady && state.mode === 'login') renderLogin();
+        if (typeof state !== 'undefined' && state && state.mode === 'login') renderLogin();
       }
-      function initFirebase() {
+      // The AI Studio preview loads three.js from unpkg fine but would not
+      // load the SDK from gstatic, so try gstatic first and fall back to the
+      // same SDK from jsDelivr (its +esm build stays on jsDelivr and never
+      // touches gstatic). Either source gives the same Firebase API.
+      const FB_SDK_SOURCES = [
+        [
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-app.js`,
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-auth.js`,
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-firestore.js`,
+        ],
+        [
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/app/+esm`,
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/auth/+esm`,
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/firestore/+esm`,
+        ],
+      ];
+      async function fbLoadSdk() {
+        let lastErr = null;
+        for (const [appUrl, authUrl, fsUrl] of FB_SDK_SOURCES) {
+          try {
+            const load = Promise.all([
+              import(appUrl), import(authUrl), import(fsUrl),
+            ]);
+            const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase SDK load timed out')), 10000));
+            const [appMod, authMod, fsMod] = await Promise.race([load, timeout]);
+            return { appMod, authMod, fsMod };
+          } catch (e) { lastErr = e; }
+        }
+        throw lastErr || new Error('Firebase SDK failed to load');
+      }
+      async function initFirebase() {
         try {
-          const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
-          fb._mods = { auth: fbAuthMod, fs: fbFirestoreMod };
-          fb.auth = fbAuthMod.getAuth(app);
-          fb.db = fbFirestoreMod.getFirestore(app);
+          const { appMod, authMod, fsMod } = await fbLoadSdk();
+          const app = appMod.initializeApp(FIREBASE_CONFIG);
+          fb._mods = { auth: authMod, fs: fsMod };
+          fb.auth = authMod.getAuth(app);
+          fb.db = fsMod.getFirestore(app);
           fbSetStatus('ready');
-          fbAuthMod.onAuthStateChanged(fb.auth, async (user) => {
+          authMod.onAuthStateChanged(fb.auth, async (user) => {
             fb.user = user || null;
-            if (!stateReady) return;
+            if (typeof state === 'undefined' || !state) return;
             if (user && state.mode === 'login') {
               // Already signed in: load the cloud save and go straight to the menu.
               currentProfile = user.uid;
@@ -3039,10 +3066,13 @@
             }
           });
         } catch (e) {
+          // No network / CDN blocked: local name profiles keep working.
           fb.lastError = (e && e.message) ? String(e.message).slice(0, 80) : 'load failed';
           fbSetStatus('unavailable');
         }
       }
+      // Kick off the lazy load; it must never block the game starting.
+      initFirebase();
 
 
       // =========================================================================
@@ -3127,94 +3157,55 @@
       // 4. THREE.JS RENDERER, SCENE, LIGHTING & SKY DOME
       // =========================================================================
       const viewportEl = document.getElementById('viewport');
-      const initW = Math.max(1, window.innerWidth);
-      const initH = Math.max(1, window.innerHeight);
-      const isCompactDevice = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(initW, initH) <= 768;
-
-      const renderer = (() => {
-        const canvas = document.createElement('canvas');
-        let contextError = '';
-        const onContextErr = (e) => {
-          contextError = (e && e.statusMessage) || contextError;
-        };
-        canvas.addEventListener('webglcontextcreationerror', onContextErr);
-        const attempts = [
-          { antialias: !isCompactDevice, powerPreference: isCompactDevice ? 'default' : 'high-performance' },
-          { antialias: false, powerPreference: 'default' },
-        ];
-        for (const opts of attempts) {
-          const glOpts = {
-            alpha: true,
-            depth: true,
-            stencil: true,
-            antialias: opts.antialias,
-            premultipliedAlpha: true,
-            preserveDrawingBuffer: false,
-            powerPreference: opts.powerPreference,
-            failIfMajorPerformanceCaveat: false,
-          };
-          let gl = null;
-          try {
-            gl = canvas.getContext('webgl2', glOpts) || canvas.getContext('webgl', glOpts);
-          } catch {}
-          if (gl) {
-            canvas.removeEventListener('webglcontextcreationerror', onContextErr);
-            try {
-              return new THREE.WebGLRenderer({ canvas, context: gl, ...opts });
-            } catch {}
-          }
-          if (/blocked|context loss/i.test(contextError)) break;
-        }
-        canvas.removeEventListener('webglcontextcreationerror', onContextErr);
-        return null;
-      })();
-
       const isSoftwareGl = (() => {
-        if (!renderer) return true;
         try {
-          const gl = renderer.getContext();
+          const probe = document.createElement('canvas');
+          probe.width = 1;
+          probe.height = 1;
+          const gl = probe.getContext('webgl2');
           if (!gl) return true;
           const ext = gl.getExtension('WEBGL_debug_renderer_info');
           const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
           const gpu = String(gl.getParameter(param) || '');
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
           return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
         } catch {
-          return false;
+          return true;
         }
       })();
 
-      if (renderer) {
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.05;
-        renderer.setPixelRatio(
-          isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCompactDevice ? 1.25 : 2)
-        );
-        renderer.setSize(initW, initH);
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = (isSoftwareGl || isCompactDevice) ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-        viewportEl.appendChild(renderer.domElement);
-      }
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      const initW = Math.max(1, window.innerWidth);
+      const initH = Math.max(1, window.innerHeight);
+      renderer.setSize(initW, initH);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = isSoftwareGl ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+      viewportEl.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.4, 1800);
 
-      if (renderer && !isSoftwareGl) {
-        try {
-          const hasHalfFloatEnv = renderer.capabilities.isWebGL2
-            ? (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))
-            : (renderer.extensions.has('OES_texture_half_float') &&
-               renderer.extensions.has('OES_texture_half_float_linear') &&
-               renderer.extensions.has('EXT_color_buffer_half_float'));
-          if (hasHalfFloatEnv) {
-            const pmrem = new THREE.PMREMGenerator(renderer);
-            const roomEnv = new RoomEnvironment(renderer);
-            scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-            roomEnv.dispose();
-            pmrem.dispose();
-          }
-        } catch {}
-      }
+      try {
+        const hasHalfFloatEnv = renderer.capabilities.isWebGL2
+          ? (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))
+          : (renderer.extensions.has('OES_texture_half_float') &&
+             renderer.extensions.has('OES_texture_half_float_linear') &&
+             renderer.extensions.has('EXT_color_buffer_half_float'));
+        if (hasHalfFloatEnv) {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          const roomEnv = new RoomEnvironment(renderer);
+          scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+          roomEnv.dispose();
+          pmrem.dispose();
+        }
+      } catch {}
 
       // Sky gradient dome + sun disc
       const skyCanvas = document.createElement('canvas');
@@ -3241,9 +3232,8 @@
 
       const sunLight = new THREE.DirectionalLight(0xfffaf2, 2.1);
       sunLight.castShadow = true;
-      const shadowDim = (isSoftwareGl || isCompactDevice) ? 1024 : 2048;
-      sunLight.shadow.mapSize.width = shadowDim;
-      sunLight.shadow.mapSize.height = shadowDim;
+      sunLight.shadow.mapSize.width = isSoftwareGl ? 1024 : 2048;
+      sunLight.shadow.mapSize.height = isSoftwareGl ? 1024 : 2048;
       sunLight.shadow.camera.near = 10;
       sunLight.shadow.camera.far = 650;
       const sd = 175;
@@ -3281,7 +3271,7 @@
         hemiLight.intensity = cfg.hemiIntensity;
         scene.fog.color.setHex(cfg.fogColor);
         scene.fog.density = cfg.fogDensity;
-        if (renderer) renderer.toneMappingExposure = cfg.exposure;
+        renderer.toneMappingExposure = cfg.exposure;
         sunDisc.material.color.set(cfg.sunDisc);
 
         updateSunAnchor(shadowFocus);
@@ -3321,7 +3311,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.28)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.29)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3434,7 +3424,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.28): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.29): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
@@ -3660,7 +3650,7 @@
           tex.wrapS = THREE.RepeatWrapping;
           tex.wrapT = THREE.RepeatWrapping;
           tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = renderer ? Math.min(8, Math.max(1, renderer.capabilities.getMaxAnisotropy())) : 1;
+          tex.anisotropy = Math.min(8, Math.max(1, renderer.capabilities.getMaxAnisotropy()));
           tex.needsUpdate = true;
           return tex;
         };
@@ -4181,8 +4171,7 @@
             baseRoughCol.clone().lerp(new THREE.Color(0x3a7a36), 0.35),
           ];
 
-          const TUFTS = (isSoftwareGl || isCompactDevice) ? 3200 : 7500;
-          const PASS_A_CAP = Math.floor(TUFTS * 0.65);
+          const TUFTS = 10000;
           const tuftMesh = new THREE.InstancedMesh(tuftGeo, tuftMat, TUFTS);
           const _tuftM4 = new THREE.Matrix4();
           const _tuftQ = new THREE.Quaternion();
@@ -4211,9 +4200,9 @@
             return true;
           };
 
-          // Pass A: lush first-cut & primary rough flanking tee, fairway, & green
+          // Pass A (~6,500 clumps): lush first-cut & primary rough flanking tee, fairway, & green
           let triesA = 0;
-          while (placed < PASS_A_CAP && triesA < 24000) {
+          while (placed < 6500 && triesA < 24000) {
             triesA++;
             const zone = tuftRand();
             let tx, tz;
@@ -5032,7 +5021,7 @@
           { w: 1.0, h: 1.0 };
         // Female golfer: slimmer frame, slightly shorter.
         const buildScale = isFemale
-          ? { w: _baseScale.w * 0.88, h: _baseScale.h * 0.97 }
+          ? { w: _baseScale.w * 0.86, h: _baseScale.h * 0.97 }
           : _baseScale;
 
         const isPolo = equipped.has('albatross_polo') && !equipped.has('sunday_hoodie');
@@ -5051,6 +5040,8 @@
         const matSkin = new THREE.MeshStandardMaterial({ color: gCfg.skin, roughness: 0.58, flatShading: false });
         const matPants = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.85, flatShading: false });
         const matPantsSeam = new THREE.MeshStandardMaterial({ color: new THREE.Color(pantsColor).multiplyScalar(0.75), roughness: 0.88, flatShading: false });
+        const matSkirt = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.85, flatShading: false, side: THREE.DoubleSide });
+        const matLips = new THREE.MeshStandardMaterial({ color: 0xb06a6a, roughness: 0.6, flatShading: false });
         const matShoes = new THREE.MeshStandardMaterial({
           color: shoeColor,
           roughness: equipped.has('golden_cleats') ? 0.32 : 0.55,
@@ -5092,24 +5083,33 @@
         rig.add(pelvisPivot);
 
         // Sculpted hips/seat + trouser waistband + belt + buckle
-        const pelvisMesh = M(new THREE.CylinderGeometry(0.175, 0.185, 0.17, 18), matPants, 0, 0.015, 0);
-        pelvisMesh.scale.set(isFemale ? 1.29 : 1.12, 1, 0.78);
+        const pelvisMesh = M(new THREE.CylinderGeometry(0.175, 0.185, 0.17, 24), matPants, 0, 0.015, 0);
+        pelvisMesh.scale.set(isFemale ? 1.35 : 1.12, 1, 0.78);
         pelvisPivot.add(pelvisMesh);
-        const hipSeat = M(new THREE.SphereGeometry(0.17, 16, 12), matPants, 0, -0.02, -0.015);
+        const hipSeat = M(new THREE.SphereGeometry(0.17, 20, 14), matPants, 0, -0.02, -0.015);
         hipSeat.scale.set(1.14, 0.62, 0.78);
         pelvisPivot.add(hipSeat);
         const belt = M(new THREE.CylinderGeometry(0.178, 0.180, 0.048, 18), matDark, 0, 0.085, 0);
         belt.scale.set(1.12, 1, 0.79);
         pelvisPivot.add(belt);
         pelvisPivot.add(M(new THREE.BoxGeometry(0.055, 0.042, 0.02), matMetal, 0, 0.085, 0.142));
+        if (isFemale) {
+          // Golf skort: opaque flared skirt (DoubleSide) + solid shorts underneath — never see-through.
+          const skirt = M(new THREE.CylinderGeometry(0.19, 0.27, 0.28, 24, 1, true), matSkirt, 0, -0.07, 0);
+          skirt.scale.set(1.18, 1, 0.82);
+          pelvisPivot.add(skirt);
+          const skortShorts = M(new THREE.CylinderGeometry(0.175, 0.185, 0.16, 18), matPants, 0, -0.11, 0);
+          skortShorts.scale.set(1.12, 1, 0.78);
+          pelvisPivot.add(skortShorts);
+        }
 
         // Lower spine (waist / abdomen)
         const lowerSpinePivot = new THREE.Group();
         lowerSpinePivot.position.set(0, 0.09, 0);
         pelvisPivot.add(lowerSpinePivot);
 
-        const waistMesh = M(new THREE.CylinderGeometry(0.185, 0.172, 0.22, 18), matShirt, 0, 0.10, 0);
-        waistMesh.scale.set(1.12, 1, 0.76);
+        const waistMesh = M(new THREE.CylinderGeometry(0.185, 0.172, 0.22, 24), matShirt, 0, 0.10, 0);
+        waistMesh.scale.set(isFemale ? 1.0 : 1.12, 1, isFemale ? 0.68 : 0.76);
         lowerSpinePivot.add(waistMesh);
 
         // Upper chest pivot (ribcage / shoulders / graphic / hood)
@@ -5126,22 +5126,22 @@
           new THREE.Vector2(0.120, 0.35),
           new THREE.Vector2(0.072, 0.365),
         ];
-        const chestMesh = M(new THREE.LatheGeometry(chestProfile, 20), matShirt, 0, 0, 0);
-        chestMesh.scale.set(isFemale ? 1.02 : 1.16, 1, 0.76);
+        const chestMesh = M(new THREE.LatheGeometry(chestProfile, 28), matShirt, 0, 0, 0);
+        chestMesh.scale.set(isFemale ? 1.0 : 1.16, 1, 0.76);
         if (isFemale) {
           // Subtle bust — two flattened spheres on the chest, shirt material.
           [-0.075, 0.075].forEach((bx) => {
-            const bust = M(new THREE.SphereGeometry(0.055, 12, 10), matShirt, bx, 0.14, 0.13);
-            bust.scale.set(1, 0.85, 0.55);
+            const bust = M(new THREE.SphereGeometry(0.068, 16, 12), matShirt, bx, 0.15, 0.135);
+            bust.scale.set(1, 0.9, 0.6);
             chestPivot.add(bust);
           });
         }
         chestPivot.add(chestMesh);
 
         // Shoulder yoke
-        const shoulderYoke = M(new THREE.CapsuleGeometry(0.082, 0.32, 8, 14), matShirt, 0, 0.30, 0);
+        const shoulderYoke = M(new THREE.CapsuleGeometry(0.082, 0.32, 8, 20), matShirt, 0, 0.30, 0);
         shoulderYoke.rotation.z = Math.PI / 2;
-        shoulderYoke.scale.set(1, isFemale ? 0.82 : 1, 0.92);
+        shoulderYoke.scale.set(1, isFemale ? 0.78 : 1, 0.92);
         chestPivot.add(shoulderYoke);
 
         if (isPolo) {
@@ -5173,17 +5173,17 @@
         neckPivot.position.set(0, 0.35, 0);
         chestPivot.add(neckPivot);
 
-        neckPivot.add(M(new THREE.CylinderGeometry(0.056, 0.072, 0.14, 14), matSkin, 0, 0.065, 0));
+        neckPivot.add(M(new THREE.CylinderGeometry(0.056, 0.072, 0.14, 18), matSkin, 0, 0.065, 0));
 
         const headPivot = new THREE.Group();
         headPivot.position.set(0, 0.12, 0);
         neckPivot.add(headPivot);
 
         // Sculpted human head (cranium + jawline)
-        const cranium = M(new THREE.SphereGeometry(0.125, 22, 18), matSkin, 0, 0.115, 0);
+        const cranium = M(new THREE.SphereGeometry(0.125, 28, 22), matSkin, 0, 0.115, 0);
         cranium.scale.set(0.92, 1.04, 1.02);
         headPivot.add(cranium);
-        const jaw = M(new THREE.SphereGeometry(0.092, 18, 14), matSkin, 0, 0.058, 0.022);
+        const jaw = M(new THREE.SphereGeometry(0.092, 22, 16), matSkin, 0, 0.058, 0.022);
         jaw.scale.set(0.86, 0.92, 0.94);
         headPivot.add(jaw);
 
@@ -5197,12 +5197,16 @@
         // Facial features (eyes, brows, nose, mouth, goatee/mustache)
         [-0.044, 0.044].forEach((ex) => {
           headPivot.add(M(new THREE.SphereGeometry(0.015, 10, 8), matDark, ex, 0.125, 0.112));
-          headPivot.add(M(new THREE.BoxGeometry(0.044, 0.01, 0.012), matHair, ex, 0.156, 0.114));
+          headPivot.add(M(new THREE.BoxGeometry(isFemale ? 0.036 : 0.044, isFemale ? 0.007 : 0.01, 0.012), matHair, ex, 0.156, 0.114));
         });
-        const nose = M(new THREE.ConeGeometry(0.017, 0.048, 10), matSkin, 0, 0.098, 0.125);
+        const nose = M(new THREE.ConeGeometry(isFemale ? 0.014 : 0.017, isFemale ? 0.04 : 0.048, 10), matSkin, 0, 0.098, 0.125);
         nose.rotation.x = Math.PI / 2;
         headPivot.add(nose);
-        headPivot.add(M(new THREE.BoxGeometry(0.042, 0.007, 0.01), matDark, 0, 0.060, 0.108));
+        if (isFemale) {
+          headPivot.add(M(new THREE.BoxGeometry(0.04, 0.009, 0.01), matLips, 0, 0.060, 0.108));
+        } else {
+          headPivot.add(M(new THREE.BoxGeometry(0.042, 0.007, 0.01), matDark, 0, 0.060, 0.108));
+        }
         if (!isFemale) {
           const goatee = M(new THREE.SphereGeometry(0.036, 12, 10), matHair, 0, 0.028, 0.088);
           goatee.scale.set(0.95, 0.72, 0.55);
@@ -5280,14 +5284,16 @@
         const LEG_L1 = 0.43; // thigh
         const LEG_L2 = 0.42; // shin
         const buildLeg = (side) => {
+          const legMat = isFemale ? matSkin : matPants;
+          const legSeam = isFemale ? matSkin : matPantsSeam;
           const thighGroup = new THREE.Group();
           rig.add(thighGroup);
-          const hipCap = M(new THREE.SphereGeometry(0.088, 14, 10), matPants, 0, 0, 0);
+          const hipCap = M(new THREE.SphereGeometry(0.088, 18, 12), legMat, 0, 0, 0);
           hipCap.scale.set(1, 0.92, 0.92);
           thighGroup.add(hipCap);
-          const thighMesh = M(new THREE.CylinderGeometry(0.062, 0.088, LEG_L1, 14), matPants, 0, LEG_L1 * 0.5, 0);
+          const thighMesh = M(new THREE.CylinderGeometry(0.062, 0.088, LEG_L1, 20), legMat, 0, LEG_L1 * 0.5, 0);
           thighGroup.add(thighMesh);
-          thighGroup.add(M(new THREE.SphereGeometry(0.063, 14, 10), matPants, 0, LEG_L1, 0));
+          thighGroup.add(M(new THREE.SphereGeometry(0.063, 18, 12), legMat, 0, LEG_L1, 0));
 
           const shoeType = gCfg.shoeType || 'sneakers';
           const shinGroup = new THREE.Group();
@@ -5298,10 +5304,10 @@
             new THREE.Vector2(0.056, 0.27),
             new THREE.Vector2(shoeType === 'boots' ? 0.043 : 0.049, LEG_L2),
           ];
-          const shinMesh = M(new THREE.LatheGeometry(shinProfile, 14), matPants, 0, 0, 0);
+          const shinMesh = M(new THREE.LatheGeometry(shinProfile, 20), legMat, 0, 0, 0);
           shinGroup.add(shinMesh);
           if (shoeType !== 'boots') {
-            const cuff = M(new THREE.CylinderGeometry(0.051, 0.053, 0.036, 12), matPantsSeam, 0, LEG_L2 - 0.018, 0);
+            const cuff = M(new THREE.CylinderGeometry(0.051, 0.053, 0.036, 12), legSeam, 0, LEG_L2 - 0.018, 0);
             shinGroup.add(cuff);
           }
 
@@ -5436,19 +5442,19 @@
           upperGroup.add(M(new THREE.SphereGeometry(0.066, 14, 10), matShirt, 0, 0, 0));
           if (isPolo) {
             // Short polo sleeve + muscular bare lower bicep
-            upperGroup.add(M(new THREE.CylinderGeometry(0.052, 0.063, 0.17, 14), matShirt, 0, 0.085, 0));
-            upperGroup.add(M(new THREE.CylinderGeometry(0.046, 0.051, ARM_L1 - 0.16, 12), matSkin, 0, 0.16 + (ARM_L1 - 0.16) * 0.5, 0));
+            upperGroup.add(M(new THREE.CylinderGeometry(0.052, 0.063, 0.17, 18), matShirt, 0, 0.085, 0));
+            upperGroup.add(M(new THREE.CylinderGeometry(0.046, 0.051, ARM_L1 - 0.16, 16), matSkin, 0, 0.16 + (ARM_L1 - 0.16) * 0.5, 0));
             upperGroup.add(M(new THREE.SphereGeometry(0.046, 12, 10), matSkin, 0, ARM_L1, 0));
           } else {
             // Hoodie sleeve pushed up just above elbow
-            upperGroup.add(M(new THREE.CylinderGeometry(0.052, 0.064, ARM_L1 - 0.03, 14), matShirt, 0, (ARM_L1 - 0.03) * 0.5, 0));
+            upperGroup.add(M(new THREE.CylinderGeometry(0.052, 0.064, ARM_L1 - 0.03, 18), matShirt, 0, (ARM_L1 - 0.03) * 0.5, 0));
             upperGroup.add(M(new THREE.CylinderGeometry(0.050, 0.052, 0.035, 12), matShirtDark, 0, ARM_L1 - 0.035, 0));
             upperGroup.add(M(new THREE.SphereGeometry(0.046, 12, 10), matSkin, 0, ARM_L1, 0));
           }
 
           const forearmGroup = new THREE.Group();
           rig.add(forearmGroup);
-          forearmGroup.add(M(new THREE.CylinderGeometry(0.035, 0.046, ARM_L2, 12), matSkin, 0, ARM_L2 * 0.5, 0));
+          forearmGroup.add(M(new THREE.CylinderGeometry(0.035, 0.046, ARM_L2, 16), matSkin, 0, ARM_L2 * 0.5, 0));
           return { upperGroup, forearmGroup };
         };
         const leftArm = buildArm();
@@ -5637,7 +5643,6 @@
         homeAngle: 0,
         toastTimer: 0,
       };
-      stateReady = true;
 
       function getBonusStats() {
         const eq = new Set(saveData.equippedItems);
@@ -7588,7 +7593,7 @@
         // Fullscreen changes the viewport: resize the renderer to match.
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
-        if (renderer) renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
       document.getElementById('btn-flyover').addEventListener('click', () => {
@@ -7727,12 +7732,11 @@
       }
 
       initDefaultScene();
-      initFirebase();
 
       let frameId = 0;
       let glContextLost = false;
       function afterDraw(cb) {
-        const gl = renderer ? renderer.getContext() : null;
+        const gl = renderer.getContext();
         if (!gl || gl.isContextLost() || typeof gl.fenceSync !== 'function') {
           frameId = window.setTimeout(cb, 80);
           return;
@@ -7760,31 +7764,17 @@
       }
 
       const _vFlightOffset = new THREE.Vector3();
-      if (renderer) {
-        renderer.domElement.addEventListener('webglcontextlost', (e) => {
-          e.preventDefault();
-          glContextLost = true;
-          if (frameId) {
-            cancelAnimationFrame(frameId);
-            clearTimeout(frameId);
-            frameId = 0;
-          }
-        });
-        renderer.domElement.addEventListener('webglcontextrestored', () => {
-          glContextLost = false;
-          tick();
-        });
-      }
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && renderer && !glContextLost && !frameId) {
-          clock.getDelta();
-          tick();
-        }
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        glContextLost = true;
+      });
+      renderer.domElement.addEventListener('webglcontextrestored', () => {
+        glContextLost = false;
+        tick();
       });
 
       function tick() {
-        frameId = 0;
-        if (glContextLost || document.hidden || !renderer) return;
+        if (glContextLost) return;
         const dt = Math.min(0.25, clock.getDelta()); // was 0.05: slow devices starved game time
         const elapsed = clock.getElapsedTime();
 
@@ -7953,13 +7943,11 @@
         skyDome.position.copy(camera.position);
         updateSunAnchor(state.mode === 'home' ? _homeSunFocus : shadowFocus);
         // A render error must never kill the loop: catch it, record it, keep ticking.
-        if (renderer) {
-          try {
-            renderer.render(scene, camera);
-            window.__tgaRenderFrames = (window.__tgaRenderFrames || 0) + 1;
-          } catch (e) {
-            window.__tgaRenderError = String((e && e.message) || e).slice(0, 160);
-          }
+        try {
+          renderer.render(scene, camera);
+          window.__tgaRenderFrames = (window.__tgaRenderFrames || 0) + 1;
+        } catch (e) {
+          window.__tgaRenderError = String((e && e.message) || e).slice(0, 160);
         }
 
         if (isSoftwareGl) afterDraw(tick);
@@ -7971,7 +7959,7 @@
         const rh = Math.max(1, window.innerHeight);
         camera.aspect = rw / rh;
         camera.updateProjectionMatrix();
-        if (renderer) renderer.setSize(rw, rh);
+        renderer.setSize(rw, rh);
       });
 
       tick();
