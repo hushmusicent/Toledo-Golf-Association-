@@ -934,6 +934,24 @@
         padding: 20px 20px 12px;
       }
 
+      /* Pro Shop preview: the 3D golfer sits on top of the screen and the shop
+         is a bottom sheet below it (no View Golfer button needed). */
+      #shop-modal.shop-preview {
+        background: transparent;
+        align-items: flex-end;
+        padding: 0;
+      }
+      #shop-modal.shop-preview .modal-card {
+        width: 100%;
+        max-width: 100%;
+        max-height: 56vh;
+        margin: 0;
+        border-radius: 12px 12px 0 0;
+      }
+      #golfer-view-screen.shop-preview #btn-golfer-view-close {
+        display: none;
+      }
+
       .modal-title {
         font-family: var(--font-display);
         font-size: 28px;
@@ -1089,7 +1107,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.30</div>
+        <div class="build-tag">BUILD v2026.11.21.31</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1129,7 +1147,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.30</div>
+        <div class="build-tag">BUILD v2026.11.21.31</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1149,7 +1167,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.30</div>
+        <div class="build-tag">BUILD v2026.11.21.31</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1167,7 +1185,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.30</div>
+          <div class="build-tag">BUILD v2026.11.21.31</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -1438,7 +1456,6 @@
               <span>Round Points: <strong id="shop-points">0 pts</strong></span>
             </div>
           </div>
-          <button class="btn-secondary" id="btn-shop-view-golfer" style="margin-right:8px;">👀 View Golfer</button>
           <button class="btn-secondary" id="btn-close-shop">Close</button>
         </div>
 
@@ -2896,7 +2913,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.30
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.31
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -3360,7 +3377,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.30)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.31)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3473,7 +3490,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.30): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.31): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
@@ -7184,6 +7201,13 @@
       }
       // Character view: the 3D golfer on the 1st tee, slowly orbiting, no editing.
       // returnTo: 'menu' | 'shop' — where Close goes back to.
+      function fillGolferViewHeader() {
+        document.getElementById('golfer-view-name').textContent = saveData.golfer.name || 'Hush';
+        const gear = saveData.equippedItems.length
+          ? saveData.equippedItems.map((id) => (PRO_SHOP_ITEMS.find((i) => i.id === id) || {}).name || id).join(' · ')
+          : 'No tour gear equipped';
+        document.getElementById('golfer-view-sub').textContent = gear;
+      }
       function openGolferView(returnTo) {
         state.golferViewReturn = returnTo || 'menu';
         document.getElementById('shop-modal').classList.add('hidden');
@@ -7197,11 +7221,7 @@
         state.aimTarget = 0;
         rebuildGolferMesh();
         placeGolferAtBall();
-        document.getElementById('golfer-view-name').textContent = saveData.golfer.name || 'Hush';
-        const gear = saveData.equippedItems.length
-          ? saveData.equippedItems.map((id) => (PRO_SHOP_ITEMS.find((i) => i.id === id) || {}).name || id).join(' · ')
-          : 'No tour gear equipped';
-        document.getElementById('golfer-view-sub').textContent = gear;
+        fillGolferViewHeader();
       }
       function startRound(course) {
         state.course = course;
@@ -7341,6 +7361,30 @@
       }
 
       function openShopModal() {
+        const shopEl = document.getElementById('shop-modal');
+        const freshOpen = shopEl.classList.contains('hidden');
+        const preview = state.mode !== 'play';
+        if (freshOpen && preview) {
+          // Golfer on top, shop as a bottom sheet below (v.31).
+          state.shopReturn = state.mode;
+          TOP_SCREENS.forEach((id) => document.getElementById(id).classList.add('hidden'));
+          document.getElementById('golfer-view-screen').classList.remove('hidden');
+          document.getElementById('golfer-view-screen').classList.add('shop-preview');
+          state.course = COURSES[0];
+          state.mode = 'shop';
+          const hole1 = buildHoleData(COURSES[0], 0);
+          renderHole3D(hole1);
+          state.ballPos.set(0, hole1.teeBaseY + BALL_R, 0);
+          state.aimAngle = 0;
+          state.aimTarget = 0;
+          rebuildGolferMesh();
+          placeGolferAtBall();
+          fillGolferViewHeader();
+          shopEl.classList.add('shop-preview');
+        } else if (!preview) {
+          shopEl.classList.remove('shop-preview');
+        }
+        if (state.mode === 'shop') fillGolferViewHeader();
         document.getElementById('shop-earnings').textContent = `$${saveData.careerEarnings.toLocaleString()}`;
         document.getElementById('shop-points').textContent = `${saveData.roundPoints} pts`;
 
@@ -7407,7 +7451,7 @@
                 saveData.equippedItems.push(item.id);
                 persistSave();
                 rebuildGolferMesh();
-                if (state.mode === 'play' || state.mode === 'creator') placeGolferAtBall();
+                if (state.mode === 'play' || state.mode === 'creator' || state.mode === 'shop') placeGolferAtBall();
                 openShopModal();
                 renderHomeUI();
                 updateAimAndHUD();
@@ -7420,7 +7464,7 @@
               }
               persistSave();
               rebuildGolferMesh();
-              if (state.mode === 'play' || state.mode === 'creator') placeGolferAtBall();
+              if (state.mode === 'play' || state.mode === 'creator' || state.mode === 'shop') placeGolferAtBall();
               openShopModal();
               updateAimAndHUD();
             }
@@ -7440,7 +7484,16 @@
       document.getElementById('btn-open-skills').addEventListener('click', openShopModal);
       document.getElementById('btn-hud-shop').addEventListener('click', openShopModal);
       document.getElementById('btn-close-shop').addEventListener('click', () => {
-        document.getElementById('shop-modal').classList.add('hidden');
+        const shopEl = document.getElementById('shop-modal');
+        if (state.mode === 'shop') {
+          shopEl.classList.add('hidden');
+          shopEl.classList.remove('shop-preview');
+          document.getElementById('golfer-view-screen').classList.add('hidden');
+          document.getElementById('golfer-view-screen').classList.remove('shop-preview');
+          showScreen(state.shopReturn || 'menu');
+        } else {
+          shopEl.classList.add('hidden');
+        }
       });
 
       // Login / menu / mode screens
@@ -7506,7 +7559,6 @@
       document.getElementById('btn-menu-shop').addEventListener('click', openShopModal);
       document.getElementById('btn-menu-golfer').addEventListener('click', () => { state.creatorReturn = 'menu'; openCreator(); });
       document.getElementById('btn-menu-view-golfer').addEventListener('click', () => openGolferView('menu'));
-      document.getElementById('btn-shop-view-golfer').addEventListener('click', () => openGolferView('shop'));
       document.getElementById('btn-golfer-view-close').addEventListener('click', () => {
         if (state.golferViewReturn === 'shop') {
           showScreen('menu');
@@ -7892,13 +7944,16 @@
             -70 + Math.cos(state.homeAngle) * r
           );
           camera.lookAt(0, 2, -105);
-        } else if (state.mode === 'creator' || state.mode === 'golfView') {
+        } else if (state.mode === 'creator' || state.mode === 'golfView' || state.mode === 'shop') {
           // Close-up orbital camera on golfer on 1st tee.
           // Creator: frame the full golfer head-to-toe in the FREE area (portrait = bottom
           // sheet, so shift view up into top 44%; wide = left panel, so shift right of it).
           // Golfer view: no panel, so the golfer stays centred (no view offset).
+          // Shop: bottom sheet covers the bottom 56vh, so shift up into the top 44%.
           const isPortrait = window.innerWidth < window.innerHeight;
-          if (state.mode === 'creator') {
+          if (state.mode === 'shop') {
+            camera.setViewOffset(window.innerWidth, window.innerHeight, 0, window.innerHeight * 0.28, window.innerWidth, window.innerHeight);
+          } else if (state.mode === 'creator') {
             const _panel = document.querySelector('.creator-panel');
             const _panelW = _panel ? _panel.offsetWidth : 0;
             if (isPortrait) {
