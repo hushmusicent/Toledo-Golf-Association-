@@ -1107,7 +1107,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.31</div>
+        <div class="build-tag">BUILD v2026.11.21.32</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1147,7 +1147,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.31</div>
+        <div class="build-tag">BUILD v2026.11.21.32</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1167,7 +1167,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.31</div>
+        <div class="build-tag">BUILD v2026.11.21.32</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1185,7 +1185,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.31</div>
+          <div class="build-tag">BUILD v2026.11.21.32</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -1493,16 +1493,6 @@
     <script type="module">
       import * as THREE from 'three';
       import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-      import { initializeApp, getApps, getApp } from 'firebase/app';
-      import {
-        getAuth,
-        onAuthStateChanged,
-        createUserWithEmailAndPassword,
-        signInWithEmailAndPassword,
-        sendPasswordResetEmail,
-        signOut,
-      } from 'firebase/auth';
-      import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 
       // =========================================================================
       // 1. EXACT COURSE DATA (Toledo Golf Association — 44 Courses)
@@ -2913,7 +2903,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.31
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.32
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -3050,24 +3040,45 @@
         fb.status = status;
         if (stateReady && state.mode === 'login') renderLogin();
       }
-      function initFirebase() {
+      // Lazy Firebase SDK load (v.32): dynamic import from the CDN inside
+      // try/catch — a bare static import kills the WHOLE module (black 3D)
+      // when the Firebase package is not resolvable. Either CDN source gives
+      // the same Firebase API; if both fail, local name profiles keep working.
+      const FB_SDK_SOURCES = [
+        [
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-app.js`,
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-auth.js`,
+          `https://www.gstatic.com/firebasejs/${FB_SDK_VERSION}/firebase-firestore.js`,
+        ],
+        [
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/app/+esm`,
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/auth/+esm`,
+          `https://cdn.jsdelivr.net/npm/firebase@${FB_SDK_VERSION}/firestore/+esm`,
+        ],
+      ];
+      async function fbLoadSdk() {
+        let lastErr = null;
+        for (const [appUrl, authUrl, fsUrl] of FB_SDK_SOURCES) {
+          try {
+            const load = Promise.all([
+              import(appUrl), import(authUrl), import(fsUrl),
+            ]);
+            const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase SDK load timed out')), 10000));
+            const [appMod, authMod, fsMod] = await Promise.race([load, timeout]);
+            return { appMod, authMod, fsMod };
+          } catch (e) { lastErr = e; }
+        }
+        throw lastErr || new Error('Firebase SDK failed to load');
+      }
+      async function initFirebase() {
         try {
-          const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
-          fb._mods = {
-            auth: {
-              getAuth,
-              onAuthStateChanged,
-              createUserWithEmailAndPassword,
-              signInWithEmailAndPassword,
-              sendPasswordResetEmail,
-              signOut,
-            },
-            fs: { getFirestore, doc, getDoc, setDoc, serverTimestamp },
-          };
-          fb.auth = getAuth(app);
-          fb.db = getFirestore(app);
+          const { appMod, authMod, fsMod } = await fbLoadSdk();
+          const app = appMod.initializeApp(FIREBASE_CONFIG);
+          fb._mods = { auth: authMod, fs: fsMod };
+          fb.auth = authMod.getAuth(app);
+          fb.db = fsMod.getFirestore(app);
           fbSetStatus('ready');
-          onAuthStateChanged(fb.auth, async (user) => {
+          authMod.onAuthStateChanged(fb.auth, async (user) => {
             fb.user = user || null;
             if (!stateReady) return;
             if (user && state.mode === 'login') {
@@ -3083,7 +3094,7 @@
             }
           });
         } catch (e) {
-          // Local name profiles keep working if Firebase cannot initialize.
+          // No network / CDN blocked: local name profiles keep working.
           fb.lastError = (e && e.message) ? String(e.message).slice(0, 80) : 'load failed';
           fbSetStatus('unavailable');
         }
@@ -3377,7 +3388,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.31)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.32)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3490,7 +3501,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.31): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.32): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
