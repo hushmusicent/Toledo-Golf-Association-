@@ -1104,10 +1104,18 @@
   <body>
     <div id="viewport"></div>
 
+    <!-- 3D FAILED BANNER (v.33): shown only when no 3D frame renders. -->
+    <div id="gl-fail-banner" class="hidden" style="position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:60;max-width:min(420px,88vw);background:rgba(8,16,12,0.96);border:1px solid var(--gold);border-radius:12px;padding:18px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,0.6);">
+      <div style="font-family:var(--font-display);font-size:20px;color:#fff;margin-bottom:6px;">3D DIDN'T START</div>
+      <div id="gl-fail-detail" style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">The course view never loaded.</div>
+      <button class="btn-primary" id="btn-gl-retry" style="width:100%;min-height:46px;font-size:16px;">↻ Reload 3D</button>
+      <button class="btn-secondary" id="btn-gl-dismiss" style="width:100%;min-height:38px;margin-top:8px;">Dismiss</button>
+    </div>
+
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.32</div>
+        <div class="build-tag">BUILD v2026.11.21.34</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1147,7 +1155,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.32</div>
+        <div class="build-tag">BUILD v2026.11.21.34</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1167,7 +1175,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.32</div>
+        <div class="build-tag">BUILD v2026.11.21.34</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1185,7 +1193,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.32</div>
+          <div class="build-tag">BUILD v2026.11.21.34</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -2913,7 +2921,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.32
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.34
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -3183,14 +3191,13 @@
         }
       })();
 
-      let glContextBlocked = false;
-      const glCanvas = document.createElement('canvas');
-      glCanvas.addEventListener('webglcontextcreationerror', (ev) => {
-        if (ev && typeof ev.statusMessage === 'string' && /blocked|context loss/i.test(ev.statusMessage)) {
-          glContextBlocked = true;
-        }
-      });
-
+      // WebGL renderer (v.34): retryable. A browser tab can temporarily refuse
+      // a context (too many contexts, a transient GPU block) and the old code
+      // gave up forever, leaving a blank course. Now each attempt uses a
+      // FRESH canvas, and if the first try fails we retry every 2s (up to 10x).
+      // The tick loop already tolerates renderer=null, so once a retry lands
+      // the 3D starts on its own. Context listeners are attached here so a
+      // late-created renderer is covered too.
       const wantAntialias = !isCompactDevice;
       const glAttrs = {
         alpha: true,
@@ -3199,57 +3206,92 @@
         stencil: true,
         powerPreference: isCompactDevice ? 'default' : 'high-performance',
       };
+      const initW = Math.max(1, window.innerWidth);
+      const initH = Math.max(1, window.innerHeight);
+      let renderer = null;
       let initialGl = null;
-      for (const ctxType of ['webgl2', 'webgl']) {
-        if (glContextBlocked) break;
-        try {
-          const candidate = glCanvas.getContext(ctxType, glAttrs);
-          if (candidate && (!candidate.isContextLost || !candidate.isContextLost())) {
-            initialGl = candidate;
-            break;
-          }
-        } catch {}
-      }
+      let isSoftwareGl = true;
 
-      const isSoftwareGl = (() => {
-        if (!initialGl) return true;
+      function detectSoftwareGl(gl) {
+        if (!gl) return true;
         try {
-          const ext = initialGl.getExtension('WEBGL_debug_renderer_info');
-          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : initialGl.RENDERER;
-          const gpu = String(initialGl.getParameter(param) || '');
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param) || '');
           return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
         } catch {
           return true;
         }
-      })();
+      }
 
-      const initW = Math.max(1, window.innerWidth);
-      const initH = Math.max(1, window.innerHeight);
-      let renderer = null;
-      if (initialGl) {
+      function createRenderer() {
+        if (renderer) return true;
+        const canvas = document.createElement('canvas');
+        let blocked = false;
+        canvas.addEventListener('webglcontextcreationerror', (ev) => {
+          if (ev && typeof ev.statusMessage === 'string' && /blocked|context loss/i.test(ev.statusMessage)) {
+            blocked = true;
+          }
+        });
+        let gl = null;
+        for (const ctxType of ['webgl2', 'webgl']) {
+          if (blocked) break;
+          try {
+            const candidate = canvas.getContext(ctxType, glAttrs);
+            if (candidate && (!candidate.isContextLost || !candidate.isContextLost())) {
+              gl = candidate;
+              break;
+            }
+          } catch {}
+        }
+        if (!gl) return false;
+        let r = null;
         try {
-          renderer = new THREE.WebGLRenderer({
-            canvas: glCanvas,
-            context: initialGl,
+          r = new THREE.WebGLRenderer({
+            canvas,
+            context: gl,
             alpha: true,
-            antialias: wantAntialias && !isSoftwareGl,
+            antialias: wantAntialias && !detectSoftwareGl(gl),
             powerPreference: isCompactDevice ? 'default' : 'high-performance',
           });
         } catch {
-          renderer = null;
+          r = null;
         }
+        if (!r) return false;
+        initialGl = gl;
+        isSoftwareGl = detectSoftwareGl(gl);
+        r.outputColorSpace = THREE.SRGBColorSpace;
+        r.toneMapping = THREE.ACESFilmicToneMapping;
+        r.toneMappingExposure = 1.05;
+        const maxDpr = isSoftwareGl ? 1 : (isCompactDevice ? 1.25 : 2);
+        r.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+        r.setSize(initW, initH);
+        r.shadowMap.enabled = true;
+        r.shadowMap.type = (isSoftwareGl || isCompactDevice) ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+        viewportEl.appendChild(r.domElement);
+        r.domElement.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+          glContextLost = true;
+          cancelScheduledFrame();
+        });
+        r.domElement.addEventListener('webglcontextrestored', () => {
+          glContextLost = false;
+          clock.getDelta();
+          tick();
+        });
+        renderer = r;
+        return true;
       }
 
-      if (renderer) {
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.05;
-        const maxDpr = isSoftwareGl ? 1 : (isCompactDevice ? 1.25 : 2);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
-        renderer.setSize(initW, initH);
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = (isSoftwareGl || isCompactDevice) ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-        viewportEl.appendChild(renderer.domElement);
+      if (!createRenderer()) {
+        let glRetries = 0;
+        const glRetryTimer = setInterval(() => {
+          if (renderer || ++glRetries > 10) { clearInterval(glRetryTimer); return; }
+          if (createRenderer()) {
+            glContextLost = false;
+            clearInterval(glRetryTimer);
+          }
+        }, 2000);
       }
 
       const scene = new THREE.Scene();
@@ -3377,7 +3419,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.32)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.34)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3490,7 +3532,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.32): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.34): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
@@ -7883,18 +7925,6 @@
       }
 
       const _vFlightOffset = new THREE.Vector3();
-      if (renderer) {
-        renderer.domElement.addEventListener('webglcontextlost', (e) => {
-          e.preventDefault();
-          glContextLost = true;
-          cancelScheduledFrame();
-        });
-        renderer.domElement.addEventListener('webglcontextrestored', () => {
-          glContextLost = false;
-          clock.getDelta();
-          tick();
-        });
-      }
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           cancelScheduledFrame();
@@ -8105,6 +8135,27 @@
         camera.aspect = rw / rh;
         camera.updateProjectionMatrix();
         if (renderer) renderer.setSize(rw, rh);
+      });
+
+      // 3D health check (v.33): if the WebGL context was blocked or the
+      // render loop never produced a frame, offer a reload instead of a
+      // blank course view. Fires once, only while the tab is visible.
+      function glHealthCheck() {
+        if (document.hidden) { setTimeout(glHealthCheck, 2000); return; }
+        const frames = window.__tgaRenderFrames || 0;
+        if (frames > 0) return;
+        const detail = document.getElementById('gl-fail-detail');
+        if (detail) {
+          detail.textContent = !renderer
+            ? 'The 3D view could not start (no graphics context).'
+            : (window.__tgaRenderError ? '3D error: ' + window.__tgaRenderError : 'The course view never loaded.');
+        }
+        document.getElementById('gl-fail-banner').classList.remove('hidden');
+      }
+      setTimeout(glHealthCheck, 10000);
+      document.getElementById('btn-gl-retry').addEventListener('click', () => location.reload());
+      document.getElementById('btn-gl-dismiss').addEventListener('click', () => {
+        document.getElementById('gl-fail-banner').classList.add('hidden');
       });
 
       tick();
