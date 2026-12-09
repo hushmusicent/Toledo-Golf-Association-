@@ -1115,7 +1115,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.36</div>
+        <div class="build-tag">BUILD v2026.11.21.37</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1155,7 +1155,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.36</div>
+        <div class="build-tag">BUILD v2026.11.21.37</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1175,7 +1175,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.36</div>
+        <div class="build-tag">BUILD v2026.11.21.37</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1193,7 +1193,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.36</div>
+          <div class="build-tag">BUILD v2026.11.21.37</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -2921,7 +2921,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.36
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.37
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -3441,7 +3441,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.36)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.37)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3554,7 +3554,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.36): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.37): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
@@ -8182,6 +8182,10 @@
       setInterval(() => {
         if (document.hidden) return;
         const frames = window.__tgaRenderFrames || 0;
+        if (frames > 0) {
+          const glBanner = document.getElementById('gl-fail-banner');
+          if (glBanner) glBanner.classList.add('hidden');
+        }
         if (frames !== lastFramesSeen) { lastFramesSeen = frames; lastFramesAt = Date.now(); }
         if (renderer && glContextLost) {
           if (!lastGlLostAt) lastGlLostAt = Date.now();
@@ -8196,9 +8200,10 @@
         if (!renderer) { recoverRenderer(); }
       }, 2000);
 
-      // 3D health check (v.33): if the WebGL context was blocked or the
-      // render loop never produced a frame, offer a retry instead of a
-      // blank course view. Fires once, only while the tab is visible.
+      // 3D health check (v.33, v.37): only fires at 25s, after the creation
+      // retry loop (up to 20s) has had its full chance. A 10s check cried wolf
+      // while the retry was still working. If the 3D recovers, the watchdog
+      // hides this banner on its own.
       function glHealthCheck() {
         if (document.hidden) { setTimeout(glHealthCheck, 2000); return; }
         const frames = window.__tgaRenderFrames || 0;
@@ -8211,7 +8216,7 @@
         }
         document.getElementById('gl-fail-banner').classList.remove('hidden');
       }
-      setTimeout(glHealthCheck, 10000);
+      setTimeout(glHealthCheck, 25000);
       document.getElementById('btn-gl-retry').addEventListener('click', () => {
         document.getElementById('gl-fail-banner').classList.add('hidden');
         recoverRenderer();
