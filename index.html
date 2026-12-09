@@ -1115,7 +1115,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.37</div>
+        <div class="build-tag">BUILD v2026.11.21.38</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1155,7 +1155,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.37</div>
+        <div class="build-tag">BUILD v2026.11.21.38</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1175,7 +1175,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.37</div>
+        <div class="build-tag">BUILD v2026.11.21.38</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1193,7 +1193,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.37</div>
+          <div class="build-tag">BUILD v2026.11.21.38</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -2921,7 +2921,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.37
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.38
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -3227,22 +3227,27 @@
       function createRenderer() {
         if (renderer) return true;
         const canvas = document.createElement('canvas');
-        let blocked = false;
-        canvas.addEventListener('webglcontextcreationerror', (ev) => {
-          if (ev && typeof ev.statusMessage === 'string' && /blocked|context loss/i.test(ev.statusMessage)) {
-            blocked = true;
-          }
-        });
+        // v.38: try webgl2 then webgl, each with full attributes first and a
+        // minimal set second. The old code let a webgl2 creationerror
+        // ("blocked") skip the webgl fallback entirely, and it only ever
+        // tried one attribute set. A minimal context is more likely to be
+        // granted on a constrained GPU/iframe.
+        const glAttrSets = [
+          glAttrs,
+          { alpha: false, depth: true, stencil: false, antialias: false, powerPreference: 'default' },
+        ];
         let gl = null;
-        for (const ctxType of ['webgl2', 'webgl']) {
-          if (blocked) break;
-          try {
-            const candidate = canvas.getContext(ctxType, glAttrs);
-            if (candidate && (!candidate.isContextLost || !candidate.isContextLost())) {
-              gl = candidate;
-              break;
-            }
-          } catch {}
+        for (const attrs of glAttrSets) {
+          for (const ctxType of ['webgl2', 'webgl']) {
+            try {
+              const candidate = canvas.getContext(ctxType, attrs);
+              if (candidate && (!candidate.isContextLost || !candidate.isContextLost())) {
+                gl = candidate;
+                break;
+              }
+            } catch {}
+          }
+          if (gl) break;
         }
         if (!gl) return false;
         let r = null;
@@ -3441,7 +3446,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.37)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.38)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3554,7 +3559,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.37): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.38): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
