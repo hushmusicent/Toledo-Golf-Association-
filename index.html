@@ -1115,7 +1115,7 @@
     <!-- LOGIN SCREEN -->
     <div id="login-screen">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.35</div>
+        <div class="build-tag">BUILD v2026.11.21.36</div>
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="color:var(--text-muted);margin:0 0 18px;">Toledo Golf Association · 44 authentic courses</p>
         <h2 class="panel-title">Player Login</h2>
@@ -1155,7 +1155,7 @@
     <!-- MAIN MENU -->
     <div id="menu-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.35</div>
+        <div class="build-tag">BUILD v2026.11.21.36</div>
         <img id="menu-logo" class="tga-logo tga-logo-shield" alt="TGA Golf Tour" />
         <h1 style="margin:14px 0 4px;">TGA Golf Tour</h1>
         <p style="margin:0 0 18px;"><span class="profile-chip" id="menu-profile-line">Playing as Hush</span></p>
@@ -1175,7 +1175,7 @@
     <!-- MODE / FORMAT SCREEN -->
     <div id="mode-screen" class="hidden">
       <div class="menu-wrap">
-        <div class="build-tag">BUILD v2026.11.21.35</div>
+        <div class="build-tag">BUILD v2026.11.21.36</div>
         <img id="mode-logo" class="tga-logo tga-logo-wordmark" alt="TGA Golf Tour" />
         <h2 class="panel-title" id="mode-title" style="margin-top:14px;">Single Player</h2>
         <p style="color:var(--text-muted);margin:0 0 18px;" id="mode-subtitle">Just you against the course.</p>
@@ -1193,7 +1193,7 @@
     <div id="home-screen" class="hidden">
       <div class="home-shell">
         <div class="build-strip">
-          <div class="build-tag">BUILD v2026.11.21.35</div>
+          <div class="build-tag">BUILD v2026.11.21.36</div>
           <div class="career-bar tabular">
             <span>Career Earnings: <strong id="home-earnings">$0</strong></span>
             <span>Round Points: <strong id="home-points">0 pts</strong></span>
@@ -2921,7 +2921,7 @@
         return badgeFlagTexture;
       }
 
-      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.35
+      // 2b. FIREBASE (email/password accounts + cloud save) — BUILD v2026.11.21.36
       // The web config below is the public client config Firebase shows for a
       // web app; it is meant to be embedded in client code (no secrets in it).
       // The SDK loads lazily: if the network is down, the game falls back to
@@ -3441,7 +3441,7 @@
       let currentHoleData = null;
 
       // =========================================================================
-      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.35)
+      // 1b. REAL COURSE LAYOUTS (OpenStreetMap surveyed geometry, v2026.11.21.36)
       // 27 courses exact-or-partial (22 exact, 5 partial); a null hole entry
       // means that hole keeps the generated layout. Courses not listed here
       // are fully generated until surveyed.
@@ -3554,7 +3554,7 @@
 
         const waterLevel = -1.6;
 
-        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.35): if this course+hole
+        // REAL LAYOUT (OpenStreetMap, BUILD v2026.11.21.36): if this course+hole
         // has surveyed geometry, use the true centerline, pin, green size and
         // hazards instead of the generated ones. The spline passes through the
         // real waypoints, so the fairway ribbon, fans, fence, trees, aim and
@@ -5144,6 +5144,7 @@
         clearGroup(golferGroup);
         const gCfg = saveData.golfer;
         const equipped = new Set(saveData.equippedItems);
+        if (state.previewItem) equipped.add(state.previewItem); // shop try-on
 
         const isFemale = gCfg.gender === 'female';
         const _baseScale =
@@ -5387,13 +5388,14 @@
           }
         }
 
-        // Headwear (cap / visor / Claret Crown)
+        // Headwear (cap / visor / Claret Crown). Tour Visor Pro forces a visor.
+        const hatStyle = equipped.has('tour_visor_pro') ? 'visor' : gCfg.hat;
         if (equipped.has('claret_crown')) {
           headPivot.add(M(new THREE.CylinderGeometry(0.126, 0.108, 0.10, 12), matHat, 0, 0.25, 0));
           [-0.095, -0.032, 0.032, 0.095].forEach((cx) => {
             headPivot.add(M(new THREE.SphereGeometry(0.018, 8, 6), matHat, cx, 0.305, 0));
           });
-        } else if (gCfg.hat === 'cap') {
+        } else if (hatStyle === 'cap') {
           const dome = M(new THREE.SphereGeometry(0.136, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), matHat, 0, 0.132, 0);
           dome.scale.set(0.96, 1.0, 1.04);
           headPivot.add(dome);
@@ -5401,7 +5403,7 @@
           brim.scale.set(1.42, 1, 1.18);
           headPivot.add(brim);
           headPivot.add(M(new THREE.BoxGeometry(0.030, 0.018, 0.008), matGlasses, 0, 0.195, 0.128));
-        } else if (gCfg.hat === 'visor') {
+        } else if (hatStyle === 'visor') {
           const band = M(new THREE.CylinderGeometry(0.132, 0.132, 0.052, 16, 1, true), matHat, 0, 0.15, 0);
           headPivot.add(band);
           const brim = M(new THREE.CylinderGeometry(0.105, 0.105, 0.016, 16), matHat, 0, 0.145, 0.128);
@@ -5426,7 +5428,7 @@
           thighGroup.add(thighMesh);
           thighGroup.add(M(new THREE.SphereGeometry(0.063, 18, 12), legMat, 0, LEG_L1, 0));
 
-          const shoeType = gCfg.shoeType || 'sneakers';
+          const shoeType = equipped.has('tour_spikes') ? 'cleats' : (gCfg.shoeType || 'sneakers');
           const shinGroup = new THREE.Group();
           rig.add(shinGroup);
           const shinProfile = [
@@ -5773,6 +5775,7 @@
         camLook: new THREE.Vector3(0, 1, -20),
         homeAngle: 0,
         toastTimer: 0,
+        previewItem: null, // shop try-on: item id shown on the golfer, visual only
       };
       stateReady = true;
 
@@ -7506,8 +7509,12 @@
             <button class="${owned ? (equipped ? 'btn-secondary' : 'btn-primary') : 'btn-primary'}" style="min-height:38px;padding:7px 12px;font-size:12px;" ${!owned && !canAfford ? 'disabled' : ''}>
               ${owned ? (equipped ? 'Equipped (Tap to Remove)' : 'Equip Gear') : `Buy $${item.price.toLocaleString()}`}
             </button>
+            <button class="btn-preview" data-preview="${item.id}" style="min-height:34px;padding:6px 12px;font-size:12px;margin-top:6px;background:rgba(226,184,79,0.16);border:1px solid rgba(226,184,79,0.55);color:var(--gold);border-radius:8px;font-weight:700;cursor:pointer;">
+              ${state.previewItem === item.id ? '✓ Previewing — Tap to Stop' : '👀 Preview on Golfer'}
+            </button>
           `;
           card.querySelector('button').addEventListener('click', () => {
+            state.previewItem = null;
             if (!owned) {
               if (saveData.careerEarnings >= item.price) {
                 saveData.careerEarnings -= item.price;
@@ -7533,6 +7540,12 @@
               updateAimAndHUD();
             }
           });
+          card.querySelector('[data-preview]').addEventListener('click', () => {
+            state.previewItem = state.previewItem === item.id ? null : item.id;
+            rebuildGolferMesh();
+            if (state.mode === 'play' || state.mode === 'creator' || state.mode === 'shop') placeGolferAtBall();
+            openShopModal();
+          });
           shopGrid.appendChild(card);
         });
 
@@ -7548,6 +7561,7 @@
       document.getElementById('btn-open-skills').addEventListener('click', openShopModal);
       document.getElementById('btn-hud-shop').addEventListener('click', openShopModal);
       document.getElementById('btn-close-shop').addEventListener('click', () => {
+        if (state.previewItem) { state.previewItem = null; rebuildGolferMesh(); if (state.mode === 'play' || state.mode === 'creator' || state.mode === 'shop') placeGolferAtBall(); }
         const shopEl = document.getElementById('shop-modal');
         if (state.mode === 'shop') {
           shopEl.classList.add('hidden');
